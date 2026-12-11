@@ -29,9 +29,9 @@ declare(strict_types=1);
 namespace PrestaShop\Module\FacetedSearch\Form\AttributeGroup;
 
 use PrestaShop\Module\FacetedSearch\Constraint\UrlSegment;
-use PrestaShop\PrestaShop\Core\Exception\CoreException;
 use PrestaShopBundle\Form\Admin\Type\SwitchType;
 use PrestaShopBundle\Form\Admin\Type\TranslatableType;
+use PrestaShopBundle\Form\FormBuilderModifier;
 use PrestaShopBundle\Translation\DataCollectorTranslator;
 use PrestaShopBundle\Translation\TranslatorComponent;
 use Symfony\Component\Form\FormBuilderInterface;
@@ -53,12 +53,7 @@ class FormModifier
 
     public function modify(FormBuilderInterface $formBuilder)
     {
-        // Dynamically check the class and instanciate it, this avoids the module from requiring PrestaShop 1.7.8 minimum,
-        // besides this code is not supposed to be called in older versions
-        if (!class_exists('\PrestaShopBundle\Form\FormBuilderModifier')) {
-            throw new CoreException('FormBuilderModifier class was not found, it is only available in PrestaShop 1.7.8 and more');
-        }
-        $formBuilderModifier = new \PrestaShopBundle\Form\FormBuilderModifier();
+        $formBuilderModifier = new FormBuilderModifier();
 
         $invalidCharsHint = $this->translator->trans(
             'Invalid characters: <>;=#{}_',

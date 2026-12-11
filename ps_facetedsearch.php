@@ -757,13 +757,7 @@ class Ps_Facetedsearch extends Module implements WidgetInterface
         // Assign assets
         /** @var AdminController $controller */
         $controller = $this->context->controller;
-        if (file_exists(_PS_ROOT_DIR_ . '/js/vendor/Sortable.min.js')) {
-            $controller->addJS(_PS_JS_DIR_ . 'vendor/Sortable.min.js');
-        } else {
-            if (method_exists($controller, 'addJquery')) {
-                $controller->addJS(_PS_JS_DIR_ . 'jquery/plugins/jquery.sortable.js');
-            }
-        }
+        $controller->addJS(_PS_JS_DIR_ . 'vendor/Sortable.min.js');
         $controller->addJS($this->_path . 'views/dist/back.js');
         $controller->addCSS($this->_path . 'views/dist/back.css');
 
