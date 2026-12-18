@@ -18,6 +18,12 @@ PrestaShop: 8.2.0 or later
 
 This module is partially compatible with the multistore feature. Some of its options might not be available.
 
+## Price index in 5.2.0
+
+With taxes enabled for the price filter, the index uses PrestaShop tax rules for all countries, including the United States. Groups that display prices without tax use tax-exclusive ranges.
+
+The index shares a row across countries or groups when their price ranges match. If both affect the range, it stores a row per country and group for that product, shop and currency.
+
 ## Reporting issues
 
 You can report issues with this module in the main PrestaShop repository. [Click here to report an issue][report-issue]. 
