@@ -465,9 +465,9 @@ class MySQL extends AbstractAdapter
         }
 
         // Do not try to process the orderField if it already has an alias, or if it's a group function
-        // We just append the order direction and return it
+        // We just move unavailable products to the end, if required, and append the order direction
         if (strpos($orderField, '.') !== false || strpos($orderField, '(') !== false) {
-            return $orderField . ' ' . strtoupper($this->getOrderDirection());
+            return $this->computeShowLast($orderField, $filterToTableMapping) . ' ' . strtoupper($this->getOrderDirection());
         }
 
         // In all other cases, add table mapping or p. prefix depending on field type

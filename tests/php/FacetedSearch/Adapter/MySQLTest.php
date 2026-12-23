@@ -653,6 +653,49 @@ class MySQLTest extends MockeryTestCase
         );
     }
 
+    /**
+     * A category listing sorted by position is ordered by an expression, which has to respect
+     * the "out of stock last" setting just like a plain field does.
+     *
+     * @dataProvider getOrderDirections
+     */
+    public function testGetQueryOrderedByAnExpressionWithComputeShowLastEnabled($direction, $expectedDirection)
+    {
+        $configurationMock = Mockery::mock(Configuration::class);
+        $configurationMock->shouldReceive('get')
+            ->with('PS_LAYERED_FILTER_SHOW_OUT_OF_STOCK_LAST')
+            ->andReturn(true);
+        Configuration::setStaticExpectations($configurationMock);
+
+        $productMock = Mockery::namedMock(Product::class);
+        $productMock->shouldReceive('isAvailableWhenOutOfStock')
+            ->with(2)
+            ->andReturn(false);
+
+        $this->adapter->useFiltersAsInitialPopulation();
+        $this->adapter->addSelectField('id_product');
+        $this->adapter->addSelectField('position');
+        $this->adapter->addGroupBy('id_product');
+        $this->adapter->setOrderField('ISNULL(MIN(IF(cp.id_category = 6, cp.position, NULL))) ASC, MIN(IF(cp.id_category = 6, cp.position, NULL))');
+        $this->adapter->setOrderDirection($direction);
+
+        $query = $this->adapter->getQuery();
+
+        $this->assertContains('SUM(sa.quantity) as quantity', $query);
+        $this->assertContains(
+            'ORDER BY IFNULL(p.quantity, 0) <= 0, IFNULL(p.quantity, 0) <= 0 AND FIELD(sa.out_of_stock, 1) DESC, ISNULL(MIN(IF(cp.id_category = 6, cp.position, NULL))) ASC, MIN(IF(cp.id_category = 6, cp.position, NULL)) ' . $expectedDirection . ', p.id_product DESC',
+            $query
+        );
+    }
+
+    public function getOrderDirections()
+    {
+        return [
+            ['asc', 'ASC'],
+            ['desc', 'DESC'],
+        ];
+    }
+
     public function getManyOperationsFilters()
     {
         return [
