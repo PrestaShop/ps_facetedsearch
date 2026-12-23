@@ -24,6 +24,8 @@ With taxes enabled for the price filter, the index uses PrestaShop tax rules for
 
 The index shares a row across countries or groups when their price ranges match. If both affect the range, it stores a row per country and group for that product, shop and currency.
 
+After upgrading to 5.2.0, rebuild the entire price index to apply customer group pricing and benefit from the smaller index.
+
 ## Reporting issues
 
 You can report issues with this module in the main PrestaShop repository. [Click here to report an issue][report-issue]. 
