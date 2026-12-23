@@ -21,6 +21,7 @@
 namespace PrestaShop\Module\FacetedSearch\Filters;
 
 use Configuration;
+use Group;
 use PrestaShop\Module\FacetedSearch\Adapter\AbstractAdapter;
 use PrestaShop\Module\FacetedSearch\Product\Search;
 use PrestaShop\PrestaShop\Core\Product\Search\ProductSearchQuery;
@@ -137,7 +138,8 @@ class Products
         $priceFilter['max'] = (float) ($selectedFilters['price'][1]);
 
         if ($this->psLayeredFilterPriceUsetax === null) {
-            $this->psLayeredFilterPriceUsetax = (bool) Configuration::get('PS_LAYERED_FILTER_PRICE_USETAX');
+            // Match the tax basis of the indexed range for the current customer group.
+            $this->psLayeredFilterPriceUsetax = Configuration::get('PS_LAYERED_FILTER_PRICE_USETAX') && (int) Group::getCurrent()->price_display_method === PS_TAX_INC;
         }
 
         if ($this->psLayeredFilterPriceRounding === null) {

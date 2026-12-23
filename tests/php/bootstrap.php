@@ -13,6 +13,9 @@ require_once __DIR__ . '/FacetedSearch/Interface/ProductSearchProviderInterface.
 
 define('_PS_COL_IMG_DIR_', __DIR__ . '/files/');
 
+// Core tax display method for groups that include taxes in displayed prices.
+define('PS_TAX_INC', 0);
+
 // Fake pSQL function
 function pSQL($string, $htmlOK = false)
 {
