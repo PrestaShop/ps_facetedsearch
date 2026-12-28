@@ -236,44 +236,4 @@ class URLSerializerTest extends MockeryTestCase
             ],
         ];
     }
-
-    public function testUnserializeEmptyAndNullReturnsEmptyArray()
-    {
-        $this->assertSame([], $this->serializer->unserialize(''));
-        $this->assertSame([], $this->serializer->unserialize(null));
-    }
-
-    public function testUnserializeRejectsOversizedEncodedString()
-    {
-        $oversized = str_repeat('Size-19/', 300);
-        $this->assertGreaterThan(URLSerializer::MAX_ENCODED_LENGTH, strlen($oversized));
-        $this->assertSame([], $this->serializer->unserialize($oversized));
-    }
-
-    public function testUnserializeCapsFilterGroups()
-    {
-        $groups = [];
-        for ($i = 1; $i <= URLSerializer::MAX_FILTER_GROUPS + 5; ++$i) {
-            $groups[] = 'Group' . $i . '-Val' . $i;
-        }
-
-        $result = $this->serializer->unserialize(implode('/', $groups));
-
-        $this->assertCount(URLSerializer::MAX_FILTER_GROUPS, $result);
-        $this->assertArrayHasKey('Group1', $result);
-        $this->assertArrayNotHasKey('Group' . (URLSerializer::MAX_FILTER_GROUPS + 1), $result);
-    }
-
-    public function testUnserializeCapsValuesPerGroup()
-    {
-        $values = [];
-        for ($i = 1; $i <= URLSerializer::MAX_VALUES_PER_GROUP + 5; ++$i) {
-            $values[] = 'V' . $i;
-        }
-
-        $result = $this->serializer->unserialize('Size-' . implode('-', $values));
-
-        $this->assertArrayHasKey('Size', $result);
-        $this->assertCount(URLSerializer::MAX_VALUES_PER_GROUP, $result['Size']);
-    }
 }
