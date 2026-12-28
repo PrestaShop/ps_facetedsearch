@@ -41,9 +41,9 @@ class SearchProvider implements FacetsRendererInterface, ProductSearchProviderIn
      * Default maximum number of active filter values eligible for caching in
      * ps_layered_filter_block. Unfiltered pages (0) and single-filter pages (1)
      * cover the vast majority of reusable human traffic, whereas multi-filter
-     * combinations grow exponentially and cause unbounded table bloat under
-     * crawler floods. Can be overridden via PS_LAYERED_CACHE_MAX_FILTERS
-     * (set to -1 to restore legacy unbounded caching).
+     * combinations and continuous range filters (price, weight) grow unboundedly
+     * and cause table bloat under crawler floods. Can be overridden via
+     * PS_LAYERED_CACHE_MAX_FILTERS (set to -1 to restore legacy unbounded caching).
      */
     const DEFAULT_CACHE_MAX_FILTER_VALUES = 1;
 
@@ -326,7 +326,31 @@ class SearchProvider implements FacetsRendererInterface, ProductSearchProviderIn
             return true;
         }
 
+        if (self::hasRangeFilter($facetedSearchFilters)) {
+            return false;
+        }
+
         return self::countActiveFilterValues($facetedSearchFilters) <= $maxCachedFilters;
+    }
+
+    /**
+     * Check whether the parsed filter map contains any continuous range filter
+     * (such as price or weight) whose arbitrary [min, max] bounds would create
+     * unbounded, low-hit-rate entries in ps_layered_filter_block.
+     *
+     * @param array $facetedSearchFilters
+     *
+     * @return bool
+     */
+    public static function hasRangeFilter(array $facetedSearchFilters)
+    {
+        foreach (Filters\Converter::RANGE_FILTERS as $rangeFilter) {
+            if (!empty($facetedSearchFilters[$rangeFilter])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

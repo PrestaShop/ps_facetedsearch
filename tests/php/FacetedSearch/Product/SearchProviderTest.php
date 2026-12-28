@@ -486,10 +486,12 @@ class SearchProviderTest extends MockeryTestCase
             ->with('category')
             ->andReturn(true);
 
-        // Default limit (1): 0 and 1 active filter values are cached; 2+ are skipped
+        // Default limit (1): 0 and 1 discrete filter values are cached; 2+ and range filters are skipped
         $this->assertTrue($this->provider->shouldCacheFilterBlock($query, []));
         $this->assertTrue($this->provider->shouldCacheFilterBlock($query, ['id_attribute_group' => [1 => [24]]]));
         $this->assertFalse($this->provider->shouldCacheFilterBlock($query, ['id_attribute_group' => [1 => [19, 22]]]));
+        $this->assertFalse($this->provider->shouldCacheFilterBlock($query, ['price' => [10, 50]]));
+        $this->assertFalse($this->provider->shouldCacheFilterBlock($query, ['weight' => [1, 5]]));
 
         // Override to 0: only unfiltered base page is cached
         $configZero = Mockery::mock(Configuration::class);
@@ -499,12 +501,22 @@ class SearchProviderTest extends MockeryTestCase
         $this->assertTrue($this->provider->shouldCacheFilterBlock($query, []));
         $this->assertFalse($this->provider->shouldCacheFilterBlock($query, ['id_attribute_group' => [1 => [24]]]));
 
-        // Override to -1: legacy unbounded caching opt-in
+        // Override to -1: legacy unbounded caching opt-in (including range filters)
         $configUnlimited = Mockery::mock(Configuration::class);
         $configUnlimited->shouldReceive('get')->with('PS_LAYERED_CACHE_MAX_FILTERS')->andReturn('-1');
         Configuration::setStaticExpectations($configUnlimited);
 
         $this->assertTrue($this->provider->shouldCacheFilterBlock($query, ['id_attribute_group' => [1 => [19, 22, 25, 28]]]));
+        $this->assertTrue($this->provider->shouldCacheFilterBlock($query, ['price' => [10, 50]]));
+    }
+
+    public function testHasRangeFilterDetectsPriceAndWeightFilters()
+    {
+        $this->assertFalse(SearchProvider::hasRangeFilter([]));
+        $this->assertFalse(SearchProvider::hasRangeFilter(['id_attribute_group' => [1 => [24]]]));
+        $this->assertFalse(SearchProvider::hasRangeFilter(['price' => []]));
+        $this->assertTrue(SearchProvider::hasRangeFilter(['price' => [10, 50]]));
+        $this->assertTrue(SearchProvider::hasRangeFilter(['weight' => [0.5, 3]]));
     }
 
     public function testShouldCacheFilterBlockReturnsFalseForNonCacheableController()
