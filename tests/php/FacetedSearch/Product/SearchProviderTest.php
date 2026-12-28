@@ -35,6 +35,7 @@ use PrestaShop\PrestaShop\Core\Product\Search\Facet;
 use PrestaShop\PrestaShop\Core\Product\Search\FacetCollection;
 use PrestaShop\PrestaShop\Core\Product\Search\Filter;
 use PrestaShop\PrestaShop\Core\Product\Search\ProductSearchContext;
+use PrestaShop\PrestaShop\Core\Product\Search\ProductSearchQuery;
 use PrestaShop\PrestaShop\Core\Product\Search\ProductSearchResult;
 use PrestaShop\PrestaShop\Core\Product\Search\SortOrder;
 use Ps_Facetedsearch;
@@ -145,7 +146,7 @@ class SearchProviderTest extends MockeryTestCase
                     'PS_LAYERED_SHOW_QTIES' => true,
                 ];
 
-                return $valueMap[$arg];
+                return isset($valueMap[$arg]) ? $valueMap[$arg] : false;
             });
 
         Configuration::setStaticExpectations($mock);
@@ -442,5 +443,106 @@ class SearchProviderTest extends MockeryTestCase
                 $productSearchResult
             )
         );
+    }
+
+    /**
+     * @dataProvider getFilterValueCountData
+     */
+    public function testCountActiveFilterValues(array $filters, $expectedCount)
+    {
+        $this->assertSame($expectedCount, SearchProvider::countActiveFilterValues($filters));
+    }
+
+    public function getFilterValueCountData()
+    {
+        return [
+            'empty' => [[], 0],
+            'single attribute' => [['id_attribute_group' => [1 => [24]]], 1],
+            'multiple attributes in one group' => [['id_attribute_group' => [1 => [19, 22, 25]]], 3],
+            'single feature with AND metadata' => [
+                [
+                    'id_feature' => [5 => [10]],
+                    'id_feature_operator' => [5 => 'and'],
+                ],
+                1,
+            ],
+            'price range counts as one' => [['price' => [10, 50]], 1],
+            'mixed attribute and brand' => [
+                [
+                    'id_attribute_group' => [1 => [24]],
+                    'manufacturer' => ['BrandA' => 3],
+                ],
+                2,
+            ],
+        ];
+    }
+
+    public function testShouldCacheFilterBlockRespectsDefaultAndConfiguredLimits()
+    {
+        $query = Mockery::mock(ProductSearchQuery::class);
+        $query->shouldReceive('getQueryType')->andReturn('category');
+
+        $this->module->shouldReceive('shouldCacheController')
+            ->with('category')
+            ->andReturn(true);
+
+        // Default limit (1): 0 and 1 active filter values are cached; 2+ are skipped
+        $this->assertTrue($this->provider->shouldCacheFilterBlock($query, []));
+        $this->assertTrue($this->provider->shouldCacheFilterBlock($query, ['id_attribute_group' => [1 => [24]]]));
+        $this->assertFalse($this->provider->shouldCacheFilterBlock($query, ['id_attribute_group' => [1 => [19, 22]]]));
+
+        // Override to 0: only unfiltered base page is cached
+        $configZero = Mockery::mock(Configuration::class);
+        $configZero->shouldReceive('get')->with('PS_LAYERED_CACHE_MAX_FILTERS')->andReturn('0');
+        Configuration::setStaticExpectations($configZero);
+
+        $this->assertTrue($this->provider->shouldCacheFilterBlock($query, []));
+        $this->assertFalse($this->provider->shouldCacheFilterBlock($query, ['id_attribute_group' => [1 => [24]]]));
+
+        // Override to -1: legacy unbounded caching opt-in
+        $configUnlimited = Mockery::mock(Configuration::class);
+        $configUnlimited->shouldReceive('get')->with('PS_LAYERED_CACHE_MAX_FILTERS')->andReturn('-1');
+        Configuration::setStaticExpectations($configUnlimited);
+
+        $this->assertTrue($this->provider->shouldCacheFilterBlock($query, ['id_attribute_group' => [1 => [19, 22, 25, 28]]]));
+    }
+
+    public function testShouldCacheFilterBlockReturnsFalseForNonCacheableController()
+    {
+        $query = Mockery::mock(ProductSearchQuery::class);
+        $query->shouldReceive('getQueryType')->andReturn('search');
+
+        $this->module->shouldReceive('shouldCacheController')
+            ->with('search')
+            ->andReturn(false);
+
+        $this->assertFalse($this->provider->shouldCacheFilterBlock($query, []));
+    }
+
+    public function testNormalizeFiltersForCacheKeyProducesDeterministicOrder()
+    {
+        $first = [
+            'category' => [15, 12],
+            'id_attribute_group' => [
+                2 => [40, 30],
+                1 => [22, 19],
+            ],
+            'price' => [10, 50],
+        ];
+        $second = [
+            'price' => [10, 50],
+            'id_attribute_group' => [
+                1 => [19, 22],
+                2 => [30, 40],
+            ],
+            'category' => [12, 15],
+        ];
+
+        $normalizedFirst = SearchProvider::normalizeFiltersForCacheKey($first);
+        $normalizedSecond = SearchProvider::normalizeFiltersForCacheKey($second);
+
+        $this->assertSame(serialize($normalizedFirst), serialize($normalizedSecond));
+        // Range bounds must preserve [min, max] order
+        $this->assertSame([10, 50], $normalizedFirst['price']);
     }
 }

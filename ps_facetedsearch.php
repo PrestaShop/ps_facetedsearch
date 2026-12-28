@@ -240,6 +240,7 @@ class Ps_Facetedsearch extends Module implements WidgetInterface
     {
         /* Delete all configurations */
         Configuration::deleteByName('PS_LAYERED_CACHE_ENABLED');
+        Configuration::deleteByName('PS_LAYERED_CACHE_MAX_FILTERS');
         Configuration::deleteByName('PS_LAYERED_SHOW_QTIES');
         Configuration::deleteByName('PS_LAYERED_FULL_TREE');
         Configuration::deleteByName('PS_LAYERED_INDEXED');

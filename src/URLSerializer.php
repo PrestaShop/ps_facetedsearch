@@ -27,6 +27,22 @@ use PrestaShop\PrestaShop\Core\Product\Search\Filter;
 class URLSerializer
 {
     /**
+     * Maximum accepted byte length for the encoded `q` query parameter.
+     * Prevents oversized crawler payloads from triggering expensive UTF-8 regex splitting.
+     */
+    const MAX_ENCODED_LENGTH = 2048;
+
+    /**
+     * Maximum number of distinct filter groups parsed from a single `q` parameter.
+     */
+    const MAX_FILTER_GROUPS = 20;
+
+    /**
+     * Maximum number of values parsed per filter group from a single `q` parameter.
+     */
+    const MAX_VALUES_PER_GROUP = 20;
+
+    /**
      * Add filter
      *
      * @param array $facetFilters
@@ -163,17 +179,33 @@ class URLSerializer
     }
 
     /**
-     * @param string $string
+     * @param string|null $string
      *
      * @return array
      */
     public function unserialize($string)
     {
+        if (!is_string($string) || $string === '' || strlen($string) > self::MAX_ENCODED_LENGTH) {
+            return [];
+        }
+
         $fragment = [];
         $parts = $this->unserializeListOfStrings($string, '/');
+        if (count($parts) > self::MAX_FILTER_GROUPS) {
+            $parts = array_slice($parts, 0, self::MAX_FILTER_GROUPS);
+        }
+
         foreach ($parts as $part) {
             $values = $this->unserializeListOfStrings($part, '-');
             $key = array_shift($values);
+            if ($key === null || $key === '') {
+                continue;
+            }
+
+            if (count($values) > self::MAX_VALUES_PER_GROUP) {
+                $values = array_slice($values, 0, self::MAX_VALUES_PER_GROUP);
+            }
+
             $fragment[$key] = $values;
         }
 
