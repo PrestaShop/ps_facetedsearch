@@ -38,6 +38,16 @@ use Tools;
 class SearchProvider implements FacetsRendererInterface, ProductSearchProviderInterface
 {
     /**
+     * Default maximum number of active filter values eligible for caching in
+     * ps_layered_filter_block. Unfiltered pages (0) and single-filter pages (1)
+     * cover the vast majority of reusable human traffic, whereas multi-filter
+     * combinations and continuous range filters (price, weight) grow unboundedly
+     * and cause table bloat under crawler floods. Can be overridden via
+     * PS_LAYERED_CACHE_MAX_FILTERS (set to -1 to restore legacy unbounded caching).
+     */
+    const DEFAULT_CACHE_MAX_FILTER_VALUES = 1;
+
+    /**
      * @var Ps_Facetedsearch
      */
     private $module;
@@ -208,16 +218,19 @@ class SearchProvider implements FacetsRendererInterface, ProductSearchProviderIn
             $this->provider
         );
 
-        // Let's try to get filters from cache, if the controller is supported
-        $filterHash = $this->generateCacheKeyForQuery($query, $facetedSearchFilters);
-        if ($this->module->shouldCacheController($query->getQueryType())) {
+        // Let's try to get filters from cache, if the controller and filter depth are eligible
+        $shouldCache = $this->shouldCacheFilterBlock($query, $facetedSearchFilters);
+        $filterHash = '';
+        $filterBlock = null;
+        if ($shouldCache) {
+            $filterHash = $this->generateCacheKeyForQuery($query, $facetedSearchFilters);
             $filterBlock = $filterBlockSearch->getFromCache($filterHash);
         }
 
-        // If not, we regenerate it and cache it
+        // If not, we regenerate it and cache it when eligible
         if (empty($filterBlock)) {
             $filterBlock = $filterBlockSearch->getFilterBlock($productsAndCount['count'], $facetedSearchFilters);
-            if ($this->module->shouldCacheController($query->getQueryType())) {
+            if ($shouldCache) {
                 $filterBlockSearch->insertIntoCache($filterHash, $filterBlock);
             }
         }
@@ -270,6 +283,8 @@ class SearchProvider implements FacetsRendererInterface, ProductSearchProviderIn
             ]
         );
 
+        $normalizedFilters = self::normalizeFiltersForCacheKey($facetedSearchFilters);
+
         $filterHash = md5(
             sprintf(
                 '%d-%d-%d-%s-%d-%s',
@@ -278,11 +293,144 @@ class SearchProvider implements FacetsRendererInterface, ProductSearchProviderIn
                 (int) $context->language->id,
                 $filterKey,
                 (int) $context->country->id,
-                serialize($facetedSearchFilters)
+                serialize($normalizedFilters)
             )
         );
 
         return $filterHash;
+    }
+
+    /**
+     * Determine whether the filter block for a query should be read from and written to
+     * ps_layered_filter_block.
+     *
+     * @param ProductSearchQuery $query
+     * @param array $facetedSearchFilters
+     *
+     * @return bool
+     */
+    public function shouldCacheFilterBlock(ProductSearchQuery $query, array $facetedSearchFilters)
+    {
+        if (!$this->module->shouldCacheController($query->getQueryType())) {
+            return false;
+        }
+
+        $maxCachedFilters = Configuration::get('PS_LAYERED_CACHE_MAX_FILTERS');
+        if ($maxCachedFilters === false || $maxCachedFilters === '') {
+            $maxCachedFilters = self::DEFAULT_CACHE_MAX_FILTER_VALUES;
+        } else {
+            $maxCachedFilters = (int) $maxCachedFilters;
+        }
+
+        if ($maxCachedFilters < 0) {
+            return true;
+        }
+
+        if (self::hasRangeFilter($facetedSearchFilters)) {
+            return false;
+        }
+
+        return self::countActiveFilterValues($facetedSearchFilters) <= $maxCachedFilters;
+    }
+
+    /**
+     * Check whether the parsed filter map contains any continuous range filter
+     * (such as price or weight) whose arbitrary [min, max] bounds would create
+     * unbounded, low-hit-rate entries in ps_layered_filter_block.
+     *
+     * @param array $facetedSearchFilters
+     *
+     * @return bool
+     */
+    public static function hasRangeFilter(array $facetedSearchFilters)
+    {
+        foreach (Filters\Converter::RANGE_FILTERS as $rangeFilter) {
+            if (!empty($facetedSearchFilters[$rangeFilter])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Count active individual filter values in the parsed filter map.
+     * Range filters (price, weight) count as 1 active filter regardless of their [min, max] tuple.
+     * Internal metadata keys such as id_feature_operator are ignored.
+     *
+     * @param array $facetedSearchFilters
+     *
+     * @return int
+     */
+    public static function countActiveFilterValues(array $facetedSearchFilters)
+    {
+        $count = 0;
+        foreach ($facetedSearchFilters as $filterType => $values) {
+            if ($filterType === 'id_feature_operator' || empty($values)) {
+                continue;
+            }
+
+            if (in_array($filterType, Filters\Converter::RANGE_FILTERS, true)) {
+                ++$count;
+                continue;
+            }
+
+            if ($filterType === Filters\Converter::TYPE_ATTRIBUTE_GROUP || $filterType === Filters\Converter::TYPE_FEATURE) {
+                if (is_array($values)) {
+                    foreach ($values as $groupValues) {
+                        if (is_array($groupValues)) {
+                            $count += count($groupValues);
+                        }
+                    }
+                }
+                continue;
+            }
+
+            $count += is_array($values) ? count($values) : 1;
+        }
+
+        return $count;
+    }
+
+    /**
+     * Canonicalize filter keys and value ordering so logically equivalent filter sets
+     * produce identical cache keys regardless of URL parameter order.
+     *
+     * @param array $facetedSearchFilters
+     *
+     * @return array
+     */
+    public static function normalizeFiltersForCacheKey(array $facetedSearchFilters)
+    {
+        ksort($facetedSearchFilters);
+        foreach ($facetedSearchFilters as $filterType => $values) {
+            if (!is_array($values) || in_array($filterType, Filters\Converter::RANGE_FILTERS, true)) {
+                continue;
+            }
+
+            if ($filterType === Filters\Converter::TYPE_ATTRIBUTE_GROUP || $filterType === Filters\Converter::TYPE_FEATURE) {
+                ksort($values);
+                foreach ($values as $groupId => $groupValues) {
+                    if (is_array($groupValues)) {
+                        sort($groupValues);
+                        $values[$groupId] = $groupValues;
+                    }
+                }
+                $facetedSearchFilters[$filterType] = $values;
+                continue;
+            }
+
+            if ($filterType === 'id_feature_operator' || $filterType === Filters\Converter::TYPE_MANUFACTURER) {
+                ksort($values);
+                $facetedSearchFilters[$filterType] = $values;
+                continue;
+            }
+
+            sort($values);
+            $facetedSearchFilters[$filterType] = $values;
+        }
+
+        return $facetedSearchFilters;
     }
 
     /**
