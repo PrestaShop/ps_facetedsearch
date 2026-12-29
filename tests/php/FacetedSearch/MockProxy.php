@@ -150,3 +150,9 @@ class Hook extends MockProxy
     // Redeclare to use this instead of MockProxy::$mock
     protected static $mock;
 }
+
+class Validate extends MockProxy
+{
+    // Redeclare to use this instead of MockProxy::$mock
+    protected static $mock;
+}
