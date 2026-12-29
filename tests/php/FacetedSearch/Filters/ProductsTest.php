@@ -183,6 +183,28 @@ class ProductsTest extends MockeryTestCase
         ];
     }
 
+    public function testInvalidOrderWayFallsBackToAsc()
+    {
+        $query = $this->createQueryMock('name', 'random', null);
+
+        $this->searchAdapter->shouldReceive('setOrderField')
+            ->once()
+            ->with('name');
+        $this->searchAdapter->shouldReceive('setOrderDirection')
+            ->once()
+            ->with('ASC');
+        $this->searchAdapter->shouldReceive('addGroupBy')
+            ->once()
+            ->with('id_product');
+        $this->searchAdapter->shouldReceive('execute')
+            ->once()
+            ->andReturn([['id_product' => 7]]);
+
+        $result = $this->products->getProductByFilters($query);
+
+        $this->assertSame(1, $result['count']);
+    }
+
     public function testExecuteReturningFalseReturnsEmptyResultWithoutTypeError()
     {
         $query = $this->createQueryMock('position', 'asc', null);
