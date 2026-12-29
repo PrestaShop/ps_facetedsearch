@@ -30,6 +30,28 @@ use Validate;
 class Products
 {
     /**
+     * Order-by fields supported by the faceted search query adapter.
+     * Covers Tools::getProductsOrder('by'), SearchProvider::getAvailableSortOrders(),
+     * and sortable ps_product columns.
+     *
+     * @var string[]
+     */
+    const ALLOWED_ORDER_BY_FIELDS = [
+        'id_product',
+        'name',
+        'price',
+        'date_add',
+        'date_upd',
+        'position',
+        'manufacturer_name',
+        'quantity',
+        'reference',
+        'sales',
+        'on_sale',
+        'weight',
+    ];
+
+    /**
      * Use price tax filter
      *
      * @var bool
@@ -66,10 +88,12 @@ class Products
         array $selectedFilters = []
     ) {
         // Load sorting type and direction, validate it and apply fallback if needed
-        $orderBy = $query->getSortOrder()->toLegacyOrderBy(false);
+        $orderBy = strtolower($query->getSortOrder()->toLegacyOrderBy(false));
         $orderWay = $query->getSortOrder()->toLegacyOrderWay();
         $orderWay = Validate::isOrderWay($orderWay) ? $orderWay : 'ASC';
-        $orderBy = Validate::isOrderBy($orderBy) ? $orderBy : 'position';
+        if (!Validate::isOrderBy($orderBy) || !in_array($orderBy, self::ALLOWED_ORDER_BY_FIELDS, true)) {
+            $orderBy = 'position';
+        }
 
         // A product has one position per category it belongs to. When the listing spans a subtree
         // (PS_LAYERED_FULL_TREE), the rows are restricted with nleft/nright rather than to the browsed
@@ -97,6 +121,12 @@ class Products
 
         // Get full list of matching products
         $fullProductList = $this->searchAdapter->execute();
+        if (!is_array($fullProductList)) {
+            return [
+                'products' => [],
+                'count' => 0,
+            ];
+        }
 
         // Count them
         $totalProductCount = count($fullProductList);
