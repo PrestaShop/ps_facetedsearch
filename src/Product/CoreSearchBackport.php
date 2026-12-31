@@ -88,11 +88,11 @@ class CoreSearchBackport
                 $sql = 'SELECT DISTINCT si.id_product ' .
                 'FROM ' . _DB_PREFIX_ . 'search_word sw ' .
                 'LEFT JOIN ' . _DB_PREFIX_ . 'search_index si ON sw.id_word = si.id_word ' .
-                'LEFT JOIN ' . _DB_PREFIX_ . 'product_shop product_shop ON (product_shop.`id_product` = si.`id_product`) ' .
+                'LEFT JOIN ' . _DB_PREFIX_ . 'product_shop product_shop ON (product_shop.id_product = si.id_product) ' .
                 'WHERE sw.id_lang = ' . (int) $context->language->id . ' ' .
                 'AND sw.id_shop = ' . $context->shop->id . ' ' .
-                'AND product_shop.`active` = 1 ' .
-                'AND product_shop.`visibility` IN ("both", "search") ' .
+                'AND product_shop.active = 1 ' .
+                'AND product_shop.visibility IN ("both", "search") ' .
                 'AND product_shop.indexed = 1 ' .
                 'AND sw.word LIKE ';
 
@@ -148,19 +148,19 @@ class CoreSearchBackport
         $sqlGroups = '';
         if (Group::isFeatureActive()) {
             $groups = FrontController::getCurrentCustomerGroups();
-            $sqlGroups = 'AND cg.`id_group` ' . (count($groups) ? 'IN (' . implode(',', $groups) . ')' : '=' . (int) Group::getCurrent()->id);
+            $sqlGroups = 'AND cg.id_group ' . (count($groups) ? 'IN (' . implode(',', $groups) . ')' : '=' . (int) Group::getCurrent()->id);
         }
 
         $results = $db->executeS(
-            'SELECT DISTINCT cp.`id_product` ' . $sqlScore . ' ' .
-            'FROM `' . _DB_PREFIX_ . 'category_product` cp ' .
-            (Group::isFeatureActive() ? 'INNER JOIN `' . _DB_PREFIX_ . 'category_group` cg ON cp.`id_category` = cg.`id_category`' : '') . ' ' .
-            'INNER JOIN `' . _DB_PREFIX_ . 'category` c ON cp.`id_category` = c.`id_category` ' .
-            'INNER JOIN `' . _DB_PREFIX_ . 'product` p ON cp.`id_product` = p.`id_product` ' .
+            'SELECT DISTINCT cp.id_product ' . $sqlScore . ' ' .
+            'FROM ' . _DB_PREFIX_ . 'category_product cp ' .
+            (Group::isFeatureActive() ? 'INNER JOIN ' . _DB_PREFIX_ . 'category_group cg ON cp.id_category = cg.id_category' : '') . ' ' .
+            'INNER JOIN ' . _DB_PREFIX_ . 'category c ON cp.id_category = c.id_category ' .
+            'INNER JOIN ' . _DB_PREFIX_ . 'product p ON cp.id_product = p.id_product ' .
             Shop::addSqlAssociation('product', 'p', false) . ' ' .
-            'WHERE c.`active` = 1 ' .
-            'AND product_shop.`active` = 1 ' .
-            'AND product_shop.`visibility` IN ("both", "search") ' .
+            'WHERE c.active = 1 ' .
+            'AND product_shop.active = 1 ' .
+            'AND product_shop.visibility IN ("both", "search") ' .
             'AND product_shop.indexed = 1 ' .
             'AND cp.id_product IN (' . implode(',', $eligibleProducts2Full) . ')' . $sqlGroups . '
             ORDER BY position DESC, p.id_product ASC',

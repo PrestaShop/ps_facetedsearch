@@ -25,6 +25,7 @@ use Context;
 use Db;
 use Doctrine\Common\Collections\ArrayCollection;
 use PrestaShop\Module\FacetedSearch\CombinationFeature;
+use PrestaShop\Module\FacetedSearch\Database\Platform;
 use Product;
 use StockAvailable;
 
@@ -106,6 +107,16 @@ class MySQL extends AbstractAdapter
         $joinConditions = $this->computeJoinConditions($filterToTableMapping);
         $groupFields = $this->computeGroupByFields($filterToTableMapping);
 
+        // MySQL returns any value of the columns neither grouped nor aggregated, PostgreSQL requires an aggregate
+        $isAggregated = !empty($groupFields)
+            || preg_match('/\b(?:MIN|MAX|SUM|AVG|COUNT)\s*\(/i', implode(', ', $selectFields));
+        if ($isAggregated && Platform::isPostgreSql()) {
+            foreach ($selectFields as $key => $selectField) {
+                $selectFields[$key] = $this->aggregateUngroupedColumns($selectField, $groupFields, true);
+            }
+            $orderField = $this->aggregateUngroupedColumns($orderField, $groupFields);
+        }
+
         // Now, let's build the query...
         // If this query IS the initial population (the base table), we are selecting from product table
         if ($this->getInitialPopulation() === null) {
@@ -155,6 +166,55 @@ class MySQL extends AbstractAdapter
         }
 
         return $query;
+    }
+
+    /**
+     * Wraps in MIN() the columns of an SQL expression that are neither grouped nor already aggregated.
+     *
+     * @param string $expression
+     * @param string[] $groupFields
+     * @param bool $keepColumnName alias a single column with its own name, as in a select list
+     *
+     * @return string
+     */
+    private function aggregateUngroupedColumns($expression, array $groupFields, $keepColumnName = false)
+    {
+        if ($keepColumnName && preg_match('/^(\w+)\.(\w+)(?:\s+as\s+(\w+))?$/i', trim($expression), $matches)) {
+            if (in_array($matches[1] . '.' . $matches[2], $groupFields, true)) {
+                return $expression;
+            }
+
+            return 'MIN(' . $matches[1] . '.' . $matches[2] . ') AS ' . (isset($matches[3]) ? $matches[3] : $matches[2]);
+        }
+
+        $tokens = preg_split('/(\b(?:MIN|MAX|SUM|AVG|COUNT)\s*\(|\(|\)|\b\w+\.\w+\b)/i', $expression, -1, PREG_SPLIT_DELIM_CAPTURE);
+        $result = '';
+        $depth = 0;
+        $aggregateDepth = null;
+        foreach ($tokens as $token) {
+            if (preg_match('/^(?:MIN|MAX|SUM|AVG|COUNT)\s*\($/i', $token)) {
+                ++$depth;
+                if ($aggregateDepth === null) {
+                    $aggregateDepth = $depth;
+                }
+            } elseif ($token === '(') {
+                ++$depth;
+            } elseif ($token === ')') {
+                if ($aggregateDepth === $depth) {
+                    $aggregateDepth = null;
+                }
+                --$depth;
+            } elseif ($aggregateDepth === null
+                && preg_match('/^\w+\.\w+$/', $token)
+                && !is_numeric($token)
+                && !in_array($token, $groupFields, true)
+            ) {
+                $token = 'MIN(' . $token . ')';
+            }
+            $result .= $token;
+        }
+
+        return $result;
     }
 
     /**
@@ -233,14 +293,14 @@ class MySQL extends AbstractAdapter
                 'tableName' => 'product_shop',
                 'tableAlias' => 'ps',
                 'joinCondition' => '(p.id_product = ps.id_product AND ps.id_shop = ' .
-                $this->getContext()->shop->id . ' AND ps.active = TRUE)',
+                $this->getContext()->shop->id . ' AND ps.active = 1)',
                 'joinType' => self::INNER_JOIN,
             ],
             'visibility' => [
                 'tableName' => 'product_shop',
                 'tableAlias' => 'ps',
                 'joinCondition' => '(p.id_product = ps.id_product AND ps.id_shop = ' .
-                    $this->getContext()->shop->id . ' AND ps.active = TRUE)',
+                    $this->getContext()->shop->id . ' AND ps.active = 1)',
                 'joinType' => self::INNER_JOIN,
             ],
             'id_feature_value' => array_merge([
@@ -310,7 +370,7 @@ class MySQL extends AbstractAdapter
             'out_of_stock' => [
                 'tableName' => 'stock_available',
                 'tableAlias' => 'sa',
-                'joinCondition' => '(p.id_product = sa.id_product AND IFNULL(pa.id_product_attribute, 0) = sa.id_product_attribute' .
+                'joinCondition' => '(p.id_product = sa.id_product AND COALESCE(pa.id_product_attribute, 0) = sa.id_product_attribute' .
                 $stockCondition . ')',
                 'joinType' => self::LEFT_JOIN,
                 'dependencyField' => 'id_product_attribute',
@@ -319,7 +379,7 @@ class MySQL extends AbstractAdapter
             'quantity' => [
                 'tableName' => 'stock_available',
                 'tableAlias' => 'sa',
-                'joinCondition' => '(p.id_product = sa.id_product AND IFNULL(pa.id_product_attribute, 0) = sa.id_product_attribute' .
+                'joinCondition' => '(p.id_product = sa.id_product AND COALESCE(pa.id_product_attribute, 0) = sa.id_product_attribute' .
                 $stockCondition . ')',
                 'joinType' => self::LEFT_JOIN,
                 'dependencyField' => 'id_product_attribute',
@@ -478,7 +538,12 @@ class MySQL extends AbstractAdapter
          * to order products by their position in the search results we got from the core, with inverted order
          */
         if ($orderField == 'p.position' && !empty($this->getInitialPopulation()->getFilters()['id_product']['='][0])) {
-            return 'FIELD(p.id_product,' . implode(',', $this->getInitialPopulation()->getFilters()['id_product']['='][0]) . ') ' .
+            $positionCases = '';
+            foreach (array_values($this->getInitialPopulation()->getFilters()['id_product']['='][0]) as $position => $idProduct) {
+                $positionCases .= ' WHEN ' . (int) $idProduct . ' THEN ' . ($position + 1);
+            }
+
+            return 'CASE p.id_product' . $positionCases . ' ELSE 0 END ' .
             ($this->getOrderDirection() === 'asc' ? 'DESC' : 'ASC');
         }
 
@@ -516,7 +581,7 @@ class MySQL extends AbstractAdapter
 
         // order by out-of-stock last
         $computedQuantityField = $this->computeFieldName('quantity', $filterToTableMapping);
-        $byOutOfStockLast = 'IFNULL(' . $computedQuantityField . ', 0) <= 0';
+        $byOutOfStockLast = 'COALESCE(' . $computedQuantityField . ', 0) <= 0';
 
         /**
          * Default behaviour when out of stock
@@ -536,7 +601,7 @@ class MySQL extends AbstractAdapter
         $byOOPS = str_replace(
             [':byOutOfStockLast', ':field', ':value', ':direction'],
             [$byOutOfStockLast, $computedField, (string) $computedValue, $computedDirection],
-            ':byOutOfStockLast AND FIELD(:field, :value) :direction'
+            '(:byOutOfStockLast AND :field = :value) :direction'
         );
 
         $orderField = $byOutOfStockLast . ', '

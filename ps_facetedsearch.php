@@ -26,6 +26,7 @@ if (file_exists($autoloadPath)) {
     require_once $autoloadPath;
 }
 
+use PrestaShop\Module\FacetedSearch\Database\Platform;
 use PrestaShop\Module\FacetedSearch\Filters\Converter;
 use PrestaShop\Module\FacetedSearch\Filters\DataAccessor;
 use PrestaShop\Module\FacetedSearch\HookDispatcher;
@@ -197,7 +198,7 @@ class Ps_Facetedsearch extends Module implements WidgetInterface
 
             $this->rebuildPriceIndexTable();
 
-            $this->getDatabase()->execute('ALTER TABLE ' . _DB_PREFIX_ . 'layered_filter CHANGE `filters` `filters` LONGTEXT NULL');
+            $this->getDatabase()->execute('ALTER TABLE ' . _DB_PREFIX_ . 'layered_filter CHANGE filters filters LONGTEXT NULL');
             $this->getDatabase()->execute('DROP TABLE IF EXISTS ' . _DB_PREFIX_ . 'layered_friendly_url');
         } else {
             Configuration::updateValue('PS_LAYERED_CACHE_ENABLED', 1);
@@ -217,7 +218,7 @@ class Ps_Facetedsearch extends Module implements WidgetInterface
             $this->rebuildLayeredStructure();
             $this->buildLayeredCategories();
 
-            $productsCount = $this->getDatabase()->getValue('SELECT COUNT(*) FROM `' . _DB_PREFIX_ . 'product`');
+            $productsCount = $this->getDatabase()->getValue('SELECT COUNT(*) FROM ' . _DB_PREFIX_ . 'product');
 
             if ($productsCount < static::LOCK_TEMPLATE_CREATION) {
                 $this->createDefaultTemplate();
@@ -305,10 +306,10 @@ class Ps_Facetedsearch extends Module implements WidgetInterface
     public function indexFeatures()
     {
         return $this->getDatabase()->execute(
-            'INSERT INTO `' . _DB_PREFIX_ . 'layered_indexable_feature` ' .
-            'SELECT id_feature, 1 FROM `' . _DB_PREFIX_ . 'feature` ' .
+            'INSERT INTO ' . _DB_PREFIX_ . 'layered_indexable_feature ' .
+            'SELECT id_feature, 1 FROM ' . _DB_PREFIX_ . 'feature ' .
             'WHERE id_feature NOT IN (SELECT id_feature FROM ' .
-            '`' . _DB_PREFIX_ . 'layered_indexable_feature`)'
+            '' . _DB_PREFIX_ . 'layered_indexable_feature)'
         );
     }
 
@@ -320,10 +321,10 @@ class Ps_Facetedsearch extends Module implements WidgetInterface
     public function indexAttributeGroup()
     {
         return $this->getDatabase()->execute(
-            'INSERT INTO `' . _DB_PREFIX_ . 'layered_indexable_attribute_group` ' .
-            'SELECT id_attribute_group, 1 FROM `' . _DB_PREFIX_ . 'attribute_group` ' .
+            'INSERT INTO ' . _DB_PREFIX_ . 'layered_indexable_attribute_group ' .
+            'SELECT id_attribute_group, 1 FROM ' . _DB_PREFIX_ . 'attribute_group ' .
             'WHERE id_attribute_group NOT IN (SELECT id_attribute_group FROM ' .
-            '`' . _DB_PREFIX_ . 'layered_indexable_attribute_group`)'
+            '' . _DB_PREFIX_ . 'layered_indexable_attribute_group)'
         );
     }
 
@@ -365,7 +366,7 @@ class Ps_Facetedsearch extends Module implements WidgetInterface
         static $groups = null;
 
         if ($groups === null) {
-            $groups = $this->getDatabase()->executeS('SELECT id_group FROM `' . _DB_PREFIX_ . 'group_reduction`');
+            $groups = $this->getDatabase()->executeS('SELECT id_group FROM ' . _DB_PREFIX_ . 'group_reduction');
             if (!$groups) {
                 $groups = [];
             }
@@ -380,19 +381,20 @@ class Ps_Facetedsearch extends Module implements WidgetInterface
             $maxPrice = [];
 
             if ($smart) {
-                $this->getDatabase()->execute('DELETE FROM `' . _DB_PREFIX_ . 'layered_price_index` WHERE `id_product` = ' . (int) $idProduct . ' AND `id_shop` = ' . (int) $idShop);
+                $this->getDatabase()->execute('DELETE FROM ' . _DB_PREFIX_ . 'layered_price_index WHERE id_product = ' . (int) $idProduct . ' AND id_shop = ' . (int) $idShop);
             }
 
+            // MySQL keeps the first tax rule of each country, PostgreSQL requires to say so
             $taxRatesByCountry = $this->getDatabase()->executeS(
-                'SELECT t.rate rate, tr.id_country, c.iso_code ' .
-                'FROM `' . _DB_PREFIX_ . 'product_shop` p ' .
-                'LEFT JOIN `' . _DB_PREFIX_ . 'tax_rules_group` trg ON  ' .
+                'SELECT ' . (Platform::isPostgreSql() ? 'DISTINCT ON (tr.id_country) ' : '') . 't.rate rate, tr.id_country, c.iso_code ' .
+                'FROM ' . _DB_PREFIX_ . 'product_shop p ' .
+                'LEFT JOIN ' . _DB_PREFIX_ . 'tax_rules_group trg ON  ' .
                 '(trg.id_tax_rules_group = p.id_tax_rules_group AND p.id_shop = ' . (int) $idShop . ') ' .
-                'LEFT JOIN `' . _DB_PREFIX_ . 'tax_rule` tr ON (tr.id_tax_rules_group = trg.id_tax_rules_group) ' .
-                'LEFT JOIN `' . _DB_PREFIX_ . 'tax` t ON (t.id_tax = tr.id_tax AND t.active = 1) ' .
-                'JOIN `' . _DB_PREFIX_ . 'country` c ON (tr.id_country=c.id_country AND c.active = 1) ' .
+                'LEFT JOIN ' . _DB_PREFIX_ . 'tax_rule tr ON (tr.id_tax_rules_group = trg.id_tax_rules_group) ' .
+                'LEFT JOIN ' . _DB_PREFIX_ . 'tax t ON (t.id_tax = tr.id_tax AND t.active = 1) ' .
+                'JOIN ' . _DB_PREFIX_ . 'country c ON (tr.id_country=c.id_country AND c.active = 1) ' .
                 'WHERE id_product = ' . (int) $idProduct . ' ' .
-                'GROUP BY id_product, tr.id_country'
+                (Platform::isPostgreSql() ? 'ORDER BY tr.id_country, tr.id_tax_rule' : 'GROUP BY id_product, tr.id_country')
             );
 
             // When tax is not applied to indexed prices, drop the per-country tax rates entirely.
@@ -420,7 +422,7 @@ class Ps_Facetedsearch extends Module implements WidgetInterface
 
             $productMinPrices = $this->getDatabase()->executeS(
                 'SELECT id_shop, id_currency, id_country, id_group, from_quantity
-                FROM `' . _DB_PREFIX_ . 'specific_price`
+                FROM ' . _DB_PREFIX_ . 'specific_price
                 WHERE id_product = ' . (int) $idProduct . ' AND id_shop IN (0,' . (int) $idShop . ')'
             );
 
@@ -561,9 +563,9 @@ class Ps_Facetedsearch extends Module implements WidgetInterface
 
             if (!empty($values)) {
                 $this->getDatabase()->execute(
-                    'INSERT INTO `' . _DB_PREFIX_ . 'layered_price_index` (id_product, id_currency, id_shop, price_min, price_max, id_country)
-                     VALUES ' . implode(',', $values) . '
-                     ON DUPLICATE KEY UPDATE id_product = id_product' // Avoid duplicate keys
+                    'INSERT INTO ' . _DB_PREFIX_ . 'layered_price_index (id_product, id_currency, id_shop, price_min, price_max, id_country)
+                     VALUES ' . implode(',', $values)
+                    . Platform::ignoreDuplicateKeys('id_product = id_product')
                 );
             }
         }
@@ -639,22 +641,21 @@ class Ps_Facetedsearch extends Module implements WidgetInterface
                 $idLayeredFilter = (int) Tools::getValue('id_layered_filter');
                 if (!$idLayeredFilter) {
                     $sql = 'INSERT INTO ' . _DB_PREFIX_ . 'layered_filter ' .
-                            '(name, filters, n_categories, date_add, id_layered_filter) ' .
+                            '(name, filters, n_categories, date_add) ' .
                             'VALUES (' .
-                            '"' . pSQL($filterData['name']) . '", ' .
-                            '"' . $filterData['filters'] . '", ' .
+                            '\'' . pSQL($filterData['name']) . '\', ' .
+                            '\'' . $filterData['filters'] . '\', ' .
                             '' . (int) $filterData['n_categories'] . ', ' .
-                            '"' . pSQL(date('Y-m-d H:i:s')) . '", ' .
-                            '' . $idLayeredFilter . ')';
+                            '\'' . pSQL(date('Y-m-d H:i:s')) . '\')';
                     $this->getDatabase()->execute($sql);
                     $idLayeredFilter = (int) $this->getDatabase()->Insert_ID();
                 } else {
                     $this->getDatabase()->execute(
-                        'DELETE FROM ' . _DB_PREFIX_ . 'layered_filter_shop WHERE `id_layered_filter` = ' . (int) $idLayeredFilter
+                        'DELETE FROM ' . _DB_PREFIX_ . 'layered_filter_shop WHERE id_layered_filter = ' . (int) $idLayeredFilter
                     );
                     $sql = 'UPDATE ' . _DB_PREFIX_ . 'layered_filter ' .
-                            'SET name = "' . pSQL($filterData['name']) . '", ' .
-                            'filters = "' . $filterData['filters'] . '", ' .
+                            'SET name = \'' . pSQL($filterData['name']) . '\', ' .
+                            'filters = \'' . $filterData['filters'] . '\', ' .
                             'n_categories = ' . (int) $filterData['n_categories'] . ' ' .
                             'WHERE id_layered_filter = ' . $idLayeredFilter;
                     $this->getDatabase()->execute($sql);
@@ -664,7 +665,7 @@ class Ps_Facetedsearch extends Module implements WidgetInterface
                 if (!empty($filterValues['shop_list'])) {
                     foreach ($filterValues['shop_list'] as $id_shop) {
                         $this->getDatabase()->execute(
-                            'INSERT INTO ' . _DB_PREFIX_ . 'layered_filter_shop (`id_layered_filter`, `id_shop`)
+                            'INSERT INTO ' . _DB_PREFIX_ . 'layered_filter_shop (id_layered_filter, id_shop)
                             VALUES(' . $idLayeredFilter . ', ' . (int) $id_shop . ')'
                         );
                     }
@@ -983,7 +984,7 @@ class Ps_Facetedsearch extends Module implements WidgetInterface
         /* Delete and re-create the layered categories table */
         $this->getDatabase()->execute('DROP TABLE IF EXISTS ' . _DB_PREFIX_ . 'layered_category');
 
-        $this->getDatabase()->execute(
+        $this->executeSchemaQueries(
             'CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . 'layered_category` (
             `id_layered_category` INT(10) UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             `id_shop` INT(11) UNSIGNED NOT NULL,
@@ -996,33 +997,71 @@ class Ps_Facetedsearch extends Module implements WidgetInterface
             `filter_show_limit` int(10) UNSIGNED NOT NULL DEFAULT 0,
             KEY `id_category_shop` (`id_category`, `id_shop`, `type`, id_value, `position`),
             KEY `id_category` (`id_category`,`type`)
-            ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;'
+            ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;',
+            [
+                'CREATE TABLE IF NOT EXISTS ' . _DB_PREFIX_ . 'layered_category (
+                    id_layered_category BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+                    id_shop BIGINT NOT NULL,
+                    controller VARCHAR(64) NOT NULL,
+                    id_category BIGINT NOT NULL,
+                    id_value BIGINT NULL DEFAULT 0,
+                    type VARCHAR(18) NOT NULL CHECK (type IN (\'category\', \'id_feature\', \'id_attribute_group\', \'availability\', \'condition\', \'manufacturer\', \'weight\', \'price\', \'extras\')),
+                    position BIGINT NOT NULL,
+                    filter_type BIGINT NOT NULL DEFAULT 0,
+                    filter_show_limit BIGINT NOT NULL DEFAULT 0
+                )',
+                'CREATE INDEX IF NOT EXISTS ' . _DB_PREFIX_ . 'layered_category_id_category_shop ON ' . _DB_PREFIX_ . 'layered_category (id_category, id_shop, type, id_value, position)',
+                'CREATE INDEX IF NOT EXISTS ' . _DB_PREFIX_ . 'layered_category_id_category ON ' . _DB_PREFIX_ . 'layered_category (id_category, type)',
+            ]
         );
 
-        $this->getDatabase()->execute(
+        $this->executeSchemaQueries(
             'CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . 'layered_filter` (
             `id_layered_filter` INT(10) UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             `name` VARCHAR(64) NOT NULL,
             `filters` LONGTEXT NULL,
             `n_categories` INT(10) UNSIGNED NOT NULL,
             `date_add` DATETIME NOT NULL
-            ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;'
+            ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;',
+            [
+                'CREATE TABLE IF NOT EXISTS ' . _DB_PREFIX_ . 'layered_filter (
+                    id_layered_filter BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+                    name VARCHAR(64) NOT NULL,
+                    filters TEXT NULL,
+                    n_categories BIGINT NOT NULL,
+                    date_add TIMESTAMP NOT NULL
+                )',
+            ]
         );
 
-        $this->getDatabase()->execute(
+        $this->executeSchemaQueries(
             'CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . 'layered_filter_block` (
             `hash` CHAR(32) NOT NULL DEFAULT "" PRIMARY KEY,
             `data` LONGTEXT NULL
-            ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;'
+            ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;',
+            [
+                'CREATE TABLE IF NOT EXISTS ' . _DB_PREFIX_ . 'layered_filter_block (
+                    hash CHAR(32) NOT NULL DEFAULT \'\' PRIMARY KEY,
+                    data TEXT NULL
+                )',
+            ]
         );
 
-        $this->getDatabase()->execute(
+        $this->executeSchemaQueries(
             'CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . 'layered_filter_shop` (
             `id_layered_filter` INT(10) UNSIGNED NOT NULL,
             `id_shop` INT(11) UNSIGNED NOT NULL,
             PRIMARY KEY (`id_layered_filter`, `id_shop`),
             KEY `id_shop` (`id_shop`)
-            ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;'
+            ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;',
+            [
+                'CREATE TABLE IF NOT EXISTS ' . _DB_PREFIX_ . 'layered_filter_shop (
+                    id_layered_filter BIGINT NOT NULL,
+                    id_shop BIGINT NOT NULL,
+                    PRIMARY KEY (id_layered_filter, id_shop)
+                )',
+                'CREATE INDEX IF NOT EXISTS ' . _DB_PREFIX_ . 'layered_filter_shop_id_shop ON ' . _DB_PREFIX_ . 'layered_filter_shop (id_shop)',
+            ]
         );
     }
 
@@ -1072,7 +1111,7 @@ class Ps_Facetedsearch extends Module implements WidgetInterface
             LEFT JOIN ' . _DB_PREFIX_ . 'category_product cp ON (cp.id_product = p.id_product)
             LEFT JOIN ' . _DB_PREFIX_ . 'category c ON (c.id_category = cp.id_category)
             WHERE c.active = 1
-            AND ' . $alias . '.active = 1 AND ' . $alias . '.`visibility` IN ("both", "catalog")'
+            AND ' . $alias . '.active = 1 AND ' . $alias . '.visibility IN (\'both\', \'catalog\')'
         );
 
         $attributeGroupsById = [];
@@ -1090,7 +1129,7 @@ class Ps_Facetedsearch extends Module implements WidgetInterface
             LEFT JOIN ' . _DB_PREFIX_ . 'category_product cp ON (cp.id_product = p.id_product)
             LEFT JOIN ' . _DB_PREFIX_ . 'category c ON (c.id_category = cp.id_category)
             WHERE (fv.custom IS NULL OR fv.custom = 0) AND c.active = 1
-            AND ' . $alias . '.active = 1 AND ' . $alias . '.`visibility` IN ("both", "catalog") '
+            AND ' . $alias . '.active = 1 AND ' . $alias . '.visibility IN (\'both\', \'catalog\') '
         );
 
         $featuresById = [];
@@ -1100,9 +1139,9 @@ class Ps_Facetedsearch extends Module implements WidgetInterface
 
         $result = $this->query(
             'SELECT p.id_product,
-            GROUP_CONCAT(DISTINCT fv.id_feature_value) features,
-            GROUP_CONCAT(DISTINCT cp.id_category) categories,
-            GROUP_CONCAT(DISTINCT pac.id_attribute) attributes
+            ' . Platform::groupConcatDistinct('fv.id_feature_value') . ' features,
+            ' . Platform::groupConcatDistinct('cp.id_category') . ' categories,
+            ' . Platform::groupConcatDistinct('pac.id_attribute') . ' attributes
             FROM ' . _DB_PREFIX_ . 'product p
             LEFT JOIN ' . _DB_PREFIX_ . 'category_product cp ON (cp.id_product = p.id_product)
             LEFT JOIN ' . _DB_PREFIX_ . 'category c ON (c.id_category = cp.id_category)
@@ -1112,7 +1151,7 @@ class Ps_Facetedsearch extends Module implements WidgetInterface
             ' . $joinProduct . $joinProductAttribute . '
             LEFT JOIN ' . _DB_PREFIX_ . 'product_attribute_combination pac ON (pac.id_product_attribute = pa.id_product_attribute)
             WHERE c.active = 1
-            AND ' . $alias . '.active = 1 AND ' . $alias . '.`visibility` IN ("both", "catalog")
+            AND ' . $alias . '.active = 1 AND ' . $alias . '.visibility IN (\'both\', \'catalog\')
             AND (fv.custom IS NULL OR fv.custom = 0)
             GROUP BY p.id_product'
         );
@@ -1224,9 +1263,9 @@ class Ps_Facetedsearch extends Module implements WidgetInterface
 VALUES (\'' . sprintf($this->trans('My template %s', [], 'Modules.Facetedsearch.Admin'), date('Y-m-d')) . '\', \'' . pSQL(serialize($filterData)) . '\', ' . count($filterData['categories']) . ', NOW())');
 
             $last_id = $this->getDatabase()->Insert_ID();
-            $this->getDatabase()->execute('DELETE FROM ' . _DB_PREFIX_ . 'layered_filter_shop WHERE `id_layered_filter` = ' . $last_id);
+            $this->getDatabase()->execute('DELETE FROM ' . _DB_PREFIX_ . 'layered_filter_shop WHERE id_layered_filter = ' . $last_id);
             foreach ($shopList as $idShop) {
-                $this->getDatabase()->execute('INSERT INTO ' . _DB_PREFIX_ . 'layered_filter_shop (`id_layered_filter`, `id_shop`)
+                $this->getDatabase()->execute('INSERT INTO ' . _DB_PREFIX_ . 'layered_filter_shop (id_layered_filter, id_shop)
 VALUES(' . $last_id . ', ' . (int) $idShop . ')');
             }
         }
@@ -1405,13 +1444,34 @@ VALUES(' . $last_id . ', ' . (int) $idShop . ')');
     }
 
     /**
+     * @param string $mysqlQuery
+     * @param string[] $postgreSqlQueries
+     *
+     * @return bool
+     */
+    private function executeSchemaQueries($mysqlQuery, array $postgreSqlQueries)
+    {
+        if (!Platform::isPostgreSql()) {
+            return $this->getDatabase()->execute($mysqlQuery);
+        }
+
+        foreach ($postgreSqlQueries as $query) {
+            if (!$this->getDatabase()->execute($query)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Install price indexes table
      */
     public function rebuildPriceIndexTable()
     {
-        $this->getDatabase()->execute('DROP TABLE IF EXISTS `' . _DB_PREFIX_ . 'layered_price_index`');
+        $this->getDatabase()->execute('DROP TABLE IF EXISTS ' . _DB_PREFIX_ . 'layered_price_index');
 
-        $this->getDatabase()->execute(
+        $this->executeSchemaQueries(
             'CREATE TABLE `' . _DB_PREFIX_ . 'layered_price_index` (
             `id_product` INT  NOT NULL,
             `id_currency` INT NOT NULL,
@@ -1423,7 +1483,21 @@ VALUES(' . $last_id . ', ' . (int) $idShop . ')');
             INDEX `id_currency` (`id_currency`),
             INDEX `price_min` (`price_min`),
             INDEX `price_max` (`price_max`)
-            ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;'
+            ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;',
+            [
+                'CREATE TABLE ' . _DB_PREFIX_ . 'layered_price_index (
+                    id_product INTEGER NOT NULL,
+                    id_currency INTEGER NOT NULL,
+                    id_shop INTEGER NOT NULL,
+                    price_min DECIMAL(20, 6) NOT NULL,
+                    price_max DECIMAL(20, 6) NOT NULL,
+                    id_country INTEGER NOT NULL,
+                    PRIMARY KEY (id_product, id_currency, id_shop, id_country)
+                )',
+                'CREATE INDEX ' . _DB_PREFIX_ . 'layered_price_index_id_currency ON ' . _DB_PREFIX_ . 'layered_price_index (id_currency)',
+                'CREATE INDEX ' . _DB_PREFIX_ . 'layered_price_index_price_min ON ' . _DB_PREFIX_ . 'layered_price_index (price_min)',
+                'CREATE INDEX ' . _DB_PREFIX_ . 'layered_price_index_price_max ON ' . _DB_PREFIX_ . 'layered_price_index (price_max)',
+            ]
         );
     }
 
@@ -1433,78 +1507,128 @@ VALUES(' . $last_id . ', ' . (int) $idShop . ')');
     private function installIndexableAttributeTable()
     {
         // Attributes Groups
-        $this->getDatabase()->execute('DROP TABLE IF EXISTS `' . _DB_PREFIX_ . 'layered_indexable_attribute_group`');
-        $this->getDatabase()->execute(
+        $this->getDatabase()->execute('DROP TABLE IF EXISTS ' . _DB_PREFIX_ . 'layered_indexable_attribute_group');
+        $this->executeSchemaQueries(
             'CREATE TABLE `' . _DB_PREFIX_ . 'layered_indexable_attribute_group` (
             `id_attribute_group` INT NOT NULL,
             `indexable` BOOL NOT NULL DEFAULT 0,
             PRIMARY KEY (`id_attribute_group`)
-            ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;'
+            ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;',
+            [
+                'CREATE TABLE ' . _DB_PREFIX_ . 'layered_indexable_attribute_group (
+                    id_attribute_group INTEGER NOT NULL,
+                    indexable SMALLINT NOT NULL DEFAULT 0,
+                    PRIMARY KEY (id_attribute_group)
+                )',
+            ]
         );
         $this->getDatabase()->execute(
-            'INSERT INTO `' . _DB_PREFIX_ . 'layered_indexable_attribute_group` (id_attribute_group)
-            SELECT id_attribute_group FROM `' . _DB_PREFIX_ . 'attribute_group`'
+            'INSERT INTO ' . _DB_PREFIX_ . 'layered_indexable_attribute_group (id_attribute_group)
+            SELECT id_attribute_group FROM ' . _DB_PREFIX_ . 'attribute_group'
         );
 
-        $this->getDatabase()->execute('DROP TABLE IF EXISTS `' . _DB_PREFIX_ . 'layered_indexable_attribute_group_lang_value`');
-        $this->getDatabase()->execute(
+        $this->getDatabase()->execute('DROP TABLE IF EXISTS ' . _DB_PREFIX_ . 'layered_indexable_attribute_group_lang_value');
+        $this->executeSchemaQueries(
             'CREATE TABLE `' . _DB_PREFIX_ . 'layered_indexable_attribute_group_lang_value` (
             `id_attribute_group` INT NOT NULL,
             `id_lang` INT NOT NULL,
             `url_name` VARCHAR(128),
             `meta_title` VARCHAR(128),
             PRIMARY KEY (`id_attribute_group`, `id_lang`)
-            ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;'
+            ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;',
+            [
+                'CREATE TABLE ' . _DB_PREFIX_ . 'layered_indexable_attribute_group_lang_value (
+                    id_attribute_group INTEGER NOT NULL,
+                    id_lang INTEGER NOT NULL,
+                    url_name VARCHAR(128),
+                    meta_title VARCHAR(128),
+                    PRIMARY KEY (id_attribute_group, id_lang)
+                )',
+            ]
         );
 
         // Attributes
-        $this->getDatabase()->execute('DROP TABLE IF EXISTS `' . _DB_PREFIX_ . 'layered_indexable_attribute_lang_value`');
-        $this->getDatabase()->execute(
+        $this->getDatabase()->execute('DROP TABLE IF EXISTS ' . _DB_PREFIX_ . 'layered_indexable_attribute_lang_value');
+        $this->executeSchemaQueries(
             'CREATE TABLE `' . _DB_PREFIX_ . 'layered_indexable_attribute_lang_value` (
             `id_attribute` INT NOT NULL,
             `id_lang` INT NOT NULL,
             `url_name` VARCHAR(128),
             `meta_title` VARCHAR(128),
             PRIMARY KEY (`id_attribute`, `id_lang`)
-           )  ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;'
+           )  ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;',
+            [
+                'CREATE TABLE ' . _DB_PREFIX_ . 'layered_indexable_attribute_lang_value (
+                    id_attribute INTEGER NOT NULL,
+                    id_lang INTEGER NOT NULL,
+                    url_name VARCHAR(128),
+                    meta_title VARCHAR(128),
+                    PRIMARY KEY (id_attribute, id_lang)
+                )',
+            ]
         );
 
         // Features
-        $this->getDatabase()->execute('DROP TABLE IF EXISTS `' . _DB_PREFIX_ . 'layered_indexable_feature`');
-        $this->getDatabase()->execute(
+        $this->getDatabase()->execute('DROP TABLE IF EXISTS ' . _DB_PREFIX_ . 'layered_indexable_feature');
+        $this->executeSchemaQueries(
             'CREATE TABLE `' . _DB_PREFIX_ . 'layered_indexable_feature` (
             `id_feature` INT NOT NULL,
             `indexable` BOOL NOT NULL DEFAULT 0,
             PRIMARY KEY (`id_feature`)
-            ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;'
+            ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;',
+            [
+                'CREATE TABLE ' . _DB_PREFIX_ . 'layered_indexable_feature (
+                    id_feature INTEGER NOT NULL,
+                    indexable SMALLINT NOT NULL DEFAULT 0,
+                    PRIMARY KEY (id_feature)
+                )',
+            ]
         );
 
         $this->getDatabase()->execute(
-            'INSERT INTO `' . _DB_PREFIX_ . 'layered_indexable_feature` (id_feature)
-            SELECT id_feature FROM `' . _DB_PREFIX_ . 'feature`'
+            'INSERT INTO ' . _DB_PREFIX_ . 'layered_indexable_feature (id_feature)
+            SELECT id_feature FROM ' . _DB_PREFIX_ . 'feature'
         );
 
-        $this->getDatabase()->execute('DROP TABLE IF EXISTS `' . _DB_PREFIX_ . 'layered_indexable_feature_lang_value`');
-        $this->getDatabase()->execute(
+        $this->getDatabase()->execute('DROP TABLE IF EXISTS ' . _DB_PREFIX_ . 'layered_indexable_feature_lang_value');
+        $this->executeSchemaQueries(
             'CREATE TABLE `' . _DB_PREFIX_ . 'layered_indexable_feature_lang_value` (
             `id_feature` INT NOT NULL,
             `id_lang` INT NOT NULL,
             `url_name` VARCHAR(128) NOT NULL,
             `meta_title` VARCHAR(128),
             PRIMARY KEY (`id_feature`, `id_lang`)
-            ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;'
+            ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;',
+            [
+                'CREATE TABLE ' . _DB_PREFIX_ . 'layered_indexable_feature_lang_value (
+                    id_feature INTEGER NOT NULL,
+                    id_lang INTEGER NOT NULL,
+                    url_name VARCHAR(128) NOT NULL,
+                    meta_title VARCHAR(128),
+                    PRIMARY KEY (id_feature, id_lang)
+                )',
+            ]
         );
 
         // Features values
-        $this->getDatabase()->execute('DROP TABLE IF EXISTS `' . _DB_PREFIX_ . 'layered_indexable_feature_value_lang_value`');
-        $this->getDatabase()->execute(
+        $this->getDatabase()->execute('DROP TABLE IF EXISTS ' . _DB_PREFIX_ . 'layered_indexable_feature_value_lang_value');
+        $this->executeSchemaQueries(
             'CREATE TABLE `' . _DB_PREFIX_ . 'layered_indexable_feature_value_lang_value` (
             `id_feature_value` INT NOT NULL,
             `id_lang` INT NOT NULL,
             `url_name` VARCHAR(128),
             `meta_title` VARCHAR(128),
             PRIMARY KEY (`id_feature_value`, `id_lang`)
-            ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;'
+            ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;',
+            [
+                'CREATE TABLE ' . _DB_PREFIX_ . 'layered_indexable_feature_value_lang_value (
+                    id_feature_value INTEGER NOT NULL,
+                    id_lang INTEGER NOT NULL,
+                    url_name VARCHAR(128),
+                    meta_title VARCHAR(128),
+                    PRIMARY KEY (id_feature_value, id_lang)
+                )',
+            ]
         );
     }
 
@@ -1522,17 +1646,17 @@ VALUES(' . $last_id . ', ' . (int) $idShop . ')');
     {
         if ($full) {
             $nbProducts = (int) $this->getDatabase()->getValue(
-                'SELECT count(DISTINCT p.`id_product`) ' .
+                'SELECT count(DISTINCT p.id_product) ' .
                 'FROM ' . _DB_PREFIX_ . 'product p ' .
-                'INNER JOIN `' . _DB_PREFIX_ . 'product_shop` ps ' .
-                'ON (ps.`id_product` = p.`id_product` AND ps.`active` = 1 AND ps.`visibility` IN ("both", "catalog"))'
+                'INNER JOIN ' . _DB_PREFIX_ . 'product_shop ps ' .
+                'ON (ps.id_product = p.id_product AND ps.active = 1 AND ps.visibility IN (\'both\', \'catalog\'))'
             );
         } else {
             $nbProducts = (int) $this->getDatabase()->getValue(
-                'SELECT COUNT(DISTINCT p.`id_product`) ' .
-                'FROM `' . _DB_PREFIX_ . 'product` p ' .
-                'INNER JOIN `' . _DB_PREFIX_ . 'product_shop` ps ON (ps.`id_product` = p.`id_product` AND ps.`active` = 1 AND ps.`visibility` IN ("both", "catalog")) ' .
-                'LEFT JOIN  `' . _DB_PREFIX_ . 'layered_price_index` psi ON (psi.id_product = p.id_product) ' .
+                'SELECT COUNT(DISTINCT p.id_product) ' .
+                'FROM ' . _DB_PREFIX_ . 'product p ' .
+                'INNER JOIN ' . _DB_PREFIX_ . 'product_shop ps ON (ps.id_product = p.id_product AND ps.active = 1 AND ps.visibility IN (\'both\', \'catalog\')) ' .
+                'LEFT JOIN  ' . _DB_PREFIX_ . 'layered_price_index psi ON (psi.id_product = p.id_product) ' .
                 'WHERE psi.id_product IS NULL'
             );
         }
@@ -1609,22 +1733,22 @@ VALUES(' . $last_id . ', ' . (int) $idShop . ')');
     private function indexPricesUnbreakable($cursor, $full = false, $smart = false, $length = 100)
     {
         if ($full) {
-            $query = 'SELECT p.`id_product` ' .
-                'FROM `' . _DB_PREFIX_ . 'product` p ' .
-                'INNER JOIN `' . _DB_PREFIX_ . 'product_shop` ps ' .
-                'ON (ps.`id_product` = p.`id_product` AND ps.`active` = 1 AND ps.`visibility` IN ("both", "catalog")) ' .
+            $query = 'SELECT p.id_product ' .
+                'FROM ' . _DB_PREFIX_ . 'product p ' .
+                'INNER JOIN ' . _DB_PREFIX_ . 'product_shop ps ' .
+                'ON (ps.id_product = p.id_product AND ps.active = 1 AND ps.visibility IN (\'both\', \'catalog\')) ' .
                 'WHERE p.id_product > ' . (int) $cursor . ' ' .
-                'GROUP BY p.`id_product` ' .
-                'ORDER BY p.`id_product` LIMIT 0,' . (int) $length;
+                'GROUP BY p.id_product ' .
+                'ORDER BY p.id_product LIMIT ' . (int) $length;
         } else {
-            $query = 'SELECT p.`id_product` ' .
-                'FROM `' . _DB_PREFIX_ . 'product` p ' .
-                'INNER JOIN `' . _DB_PREFIX_ . 'product_shop` ps ' .
-                'ON (ps.`id_product` = p.`id_product` AND ps.`active` = 1 AND ps.`visibility` IN ("both", "catalog")) ' .
-                'LEFT JOIN  `' . _DB_PREFIX_ . 'layered_price_index` psi ON (psi.id_product = p.id_product) ' .
+            $query = 'SELECT p.id_product ' .
+                'FROM ' . _DB_PREFIX_ . 'product p ' .
+                'INNER JOIN ' . _DB_PREFIX_ . 'product_shop ps ' .
+                'ON (ps.id_product = p.id_product AND ps.active = 1 AND ps.visibility IN (\'both\', \'catalog\')) ' .
+                'LEFT JOIN  ' . _DB_PREFIX_ . 'layered_price_index psi ON (psi.id_product = p.id_product) ' .
                 'WHERE psi.id_product IS NULL ' .
-                'GROUP BY p.`id_product` ' .
-                'ORDER BY p.`id_product` LIMIT 0,' . (int) $length;
+                'GROUP BY p.id_product ' .
+                'ORDER BY p.id_product LIMIT ' . (int) $length;
         }
 
         $lastIdProduct = 0;
@@ -1667,7 +1791,7 @@ VALUES(' . $last_id . ', ' . (int) $idShop . ')');
     {
         return $this->getDatabase()->getRow(
             'SELECT *
-            FROM `' . _DB_PREFIX_ . 'layered_filter`
+            FROM ' . _DB_PREFIX_ . 'layered_filter
             WHERE id_layered_filter = ' . (int) $idFilterTemplate
         );
     }

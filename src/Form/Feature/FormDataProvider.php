@@ -59,16 +59,16 @@ class FormDataProvider
 
             // returns false if request failed.
             $queryIndexable = $this->database->getValue(
-                'SELECT `indexable` ' .
+                'SELECT indexable ' .
                 'FROM ' . _DB_PREFIX_ . 'layered_indexable_feature ' .
-                'WHERE `id_feature` = ' . $featureId
+                'WHERE id_feature = ' . $featureId
             );
 
             $isIndexable = (bool) $queryIndexable;
             $result = $this->database->executeS(
-                'SELECT `url_name`, `meta_title`, `id_lang` ' .
+                'SELECT url_name, meta_title, id_lang ' .
                 'FROM ' . _DB_PREFIX_ . 'layered_indexable_feature_lang_value ' .
-                'WHERE `id_feature` = ' . $featureId
+                'WHERE id_feature = ' . $featureId
             );
 
             if (!empty($result) && is_array($result)) {

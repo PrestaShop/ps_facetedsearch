@@ -78,9 +78,9 @@ class Products
         // category; a product reached only through a subcategory has no position here and is listed after
         // the ones the merchant did arrange.
         if ($orderBy === 'position' && $query->getIdCategory()) {
-            $positionInCategory = 'MIN(IF(cp.id_category = ' . (int) $query->getIdCategory() . ', cp.position, NULL))';
+            $positionInCategory = 'MIN(CASE WHEN cp.id_category = ' . (int) $query->getIdCategory() . ' THEN cp.position END)';
             $this->searchAdapter->addSelectField('position');
-            $orderBy = 'ISNULL(' . $positionInCategory . ') ASC, ' . $positionInCategory;
+            $orderBy = '(' . $positionInCategory . ' IS NULL) ASC, ' . $positionInCategory;
         }
 
         // Apply it to the filter

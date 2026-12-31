@@ -54,9 +54,9 @@ class FormDataProvider
             $featureValueId = (int) $params['id'];
 
             $result = $this->database->executeS(
-                'SELECT `url_name`, `meta_title`, `id_lang` ' .
+                'SELECT url_name, meta_title, id_lang ' .
                 'FROM ' . _DB_PREFIX_ . 'layered_indexable_feature_value_lang_value ' .
-                'WHERE `id_feature_value` = ' . $featureValueId
+                'WHERE id_feature_value = ' . $featureValueId
             );
 
             if (!empty($result) && is_array($result)) {

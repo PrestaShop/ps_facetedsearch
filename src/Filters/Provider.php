@@ -59,7 +59,7 @@ class Provider
             WHERE controller = \'' . $query->getQueryType() . '\'
             AND id_category = ' . ($query->getQueryType() == 'category' ? (int) $query->getIdCategory() : 0) . '
             AND id_shop = ' . $idShop . '
-            GROUP BY `type`, id_value ORDER BY position ASC'
+            GROUP BY type, id_value, filter_show_limit, filter_type ORDER BY MIN(position) ASC'
             );
         }
 

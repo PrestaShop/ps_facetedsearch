@@ -134,11 +134,11 @@ class AttributeGroup extends AbstractHook
 
         $this->database->execute(
             'DELETE FROM ' . _DB_PREFIX_ . 'layered_indexable_attribute_group
-            WHERE `id_attribute_group` = ' . (int) $params['id_attribute_group']
+            WHERE id_attribute_group = ' . (int) $params['id_attribute_group']
         );
         $this->database->execute(
             'DELETE FROM ' . _DB_PREFIX_ . 'layered_indexable_attribute_group_lang_value
-            WHERE `id_attribute_group` = ' . (int) $params['id_attribute_group']
+            WHERE id_attribute_group = ' . (int) $params['id_attribute_group']
         );
         $this->module->invalidateLayeredFilterBlockCache();
     }
@@ -164,14 +164,14 @@ class AttributeGroup extends AbstractHook
     {
         $values = [];
         $isIndexable = $this->database->getValue(
-            'SELECT `indexable`
+            'SELECT indexable
             FROM ' . _DB_PREFIX_ . 'layered_indexable_attribute_group
-            WHERE `id_attribute_group` = ' . (int) $params['id_attribute_group']
+            WHERE id_attribute_group = ' . (int) $params['id_attribute_group']
         );
 
         if ($result = $this->database->executeS(
-            'SELECT `url_name`, `meta_title`, `id_lang` FROM ' . _DB_PREFIX_ . 'layered_indexable_attribute_group_lang_value
-            WHERE `id_attribute_group` = ' . (int) $params['id_attribute_group']
+            'SELECT url_name, meta_title, id_lang FROM ' . _DB_PREFIX_ . 'layered_indexable_attribute_group_lang_value
+            WHERE id_attribute_group = ' . (int) $params['id_attribute_group']
         )) {
             foreach ($result as $data) {
                 $values[$data['id_lang']] = ['url_name' => $data['url_name'], 'meta_title' => $data['meta_title']];
@@ -205,15 +205,15 @@ class AttributeGroup extends AbstractHook
         // First clean all existing data
         $this->database->execute(
             'DELETE FROM ' . _DB_PREFIX_ . 'layered_indexable_attribute_group
-            WHERE `id_attribute_group` = ' . $attributeGroupId
+            WHERE id_attribute_group = ' . $attributeGroupId
         );
         $this->database->execute(
             'DELETE FROM ' . _DB_PREFIX_ . 'layered_indexable_attribute_group_lang_value
-            WHERE `id_attribute_group` = ' . $attributeGroupId
+            WHERE id_attribute_group = ' . $attributeGroupId
         );
 
         $this->database->execute(
-            'INSERT INTO ' . _DB_PREFIX_ . 'layered_indexable_attribute_group (`id_attribute_group`, `indexable`)
+            'INSERT INTO ' . _DB_PREFIX_ . 'layered_indexable_attribute_group (id_attribute_group, indexable)
 VALUES (' . $attributeGroupId . ', ' . (int) $formData['is_indexable'] . ')'
         );
 
@@ -227,7 +227,7 @@ VALUES (' . $attributeGroupId . ', ' . (int) $formData['is_indexable'] . ')'
 
             $this->database->execute(
                 'INSERT INTO ' . _DB_PREFIX_ . 'layered_indexable_attribute_group_lang_value
-                (`id_attribute_group`, `id_lang`, `url_name`, `meta_title`)
+                (id_attribute_group, id_lang, url_name, meta_title)
                 VALUES (
                 ' . $attributeGroupId . ', ' . $langId . ',
                 \'' . pSQL(Tools::str2url($seoUrl)) . '\',

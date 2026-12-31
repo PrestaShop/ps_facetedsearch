@@ -77,10 +77,10 @@ class Category extends AbstractHook
             unset($filters['categories'][array_search((int) $idCategory, $filters['categories'])]);
             $rebuildNeeded = true;
             $this->database->execute(
-                'UPDATE `' . _DB_PREFIX_ . 'layered_filter` 
-                SET `filters` = "' . pSQL(serialize($filters)) . '", 
+                'UPDATE ' . _DB_PREFIX_ . 'layered_filter 
+                SET filters = \'' . pSQL(serialize($filters)) . '\', 
                 n_categories = ' . (int) count($filters['categories']) . ' 
-                WHERE `id_layered_filter` = ' . (int) $template['id_layered_filter']
+                WHERE id_layered_filter = ' . (int) $template['id_layered_filter']
             );
         }
 
@@ -119,10 +119,10 @@ class Category extends AbstractHook
 
         // Update it in database
         $this->database->execute(
-            'UPDATE `' . _DB_PREFIX_ . 'layered_filter` 
-            SET `filters` = "' . pSQL(serialize($filters)) . '", 
+            'UPDATE ' . _DB_PREFIX_ . 'layered_filter 
+            SET filters = \'' . pSQL(serialize($filters)) . '\', 
             n_categories = ' . (int) count($filters['categories']) . ' 
-            WHERE `id_layered_filter` = ' . $defaultFilterTemplateId
+            WHERE id_layered_filter = ' . $defaultFilterTemplateId
         );
 
         $this->module->buildLayeredCategories();
