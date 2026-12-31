@@ -28,6 +28,7 @@ use Feature;
 use Group;
 use Manufacturer;
 use PrestaShop\Module\FacetedSearch\Adapter\InterfaceAdapter;
+use PrestaShop\Module\FacetedSearch\Database\Platform;
 use PrestaShop\Module\FacetedSearch\Definition\Availability;
 use PrestaShop\Module\FacetedSearch\Product\Search;
 use PrestaShop\PrestaShop\Core\Localization\Locale;
@@ -182,7 +183,7 @@ class Block
         }
 
         $row = $this->database->getRow(
-            'SELECT data FROM ' . _DB_PREFIX_ . 'layered_filter_block WHERE hash="' . pSQL($filterHash) . '"'
+            'SELECT data FROM ' . _DB_PREFIX_ . 'layered_filter_block WHERE hash = \'' . pSQL($filterHash) . '\''
         );
 
         if (!empty($row)) {
@@ -205,9 +206,11 @@ class Block
         }
 
         try {
+            $values = 'VALUES (\'' . $filterHash . '\', \'' . pSQL(serialize($data)) . '\')';
             $this->database->execute(
-                'REPLACE INTO ' . _DB_PREFIX_ . 'layered_filter_block (hash, data) ' .
-                'VALUES ("' . $filterHash . '", "' . pSQL(serialize($data)) . '")'
+                Platform::isPostgreSql()
+                    ? 'INSERT INTO ' . _DB_PREFIX_ . 'layered_filter_block (hash, data) ' . $values . ' ON CONFLICT (hash) DO UPDATE SET data = EXCLUDED.data'
+                    : 'REPLACE INTO ' . _DB_PREFIX_ . 'layered_filter_block (hash, data) ' . $values
             );
         } catch (PrestaShopDatabaseException $e) {
             // Don't worry if the cache have invalid or duplicate hash

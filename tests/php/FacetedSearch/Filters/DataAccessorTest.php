@@ -95,7 +95,7 @@ class DataAccessorTest extends MockeryTestCase
         $joinCondition = $this->extractJoinCondition($this->query, $table, $alias);
 
         $this->assertContains(
-            $alias . '.`id_lang` = ' . self::ID_LANG,
+            $alias . '.id_lang = ' . self::ID_LANG,
             $joinCondition,
             sprintf('The %s join must be restricted on %s.id_lang.', $table, $alias)
         );
@@ -115,7 +115,7 @@ class DataAccessorTest extends MockeryTestCase
 
         $joinCondition = $this->extractJoinCondition($this->query, $table, $alias);
 
-        preg_match_all('/(\w+)\.`id_lang`/', $joinCondition, $matches);
+        preg_match_all('/(\w+)\.id_lang\b/', $joinCondition, $matches);
 
         $this->assertSame(
             [$alias],

@@ -132,7 +132,7 @@ class Attribute extends AbstractHook
 
         $this->database->execute(
             'DELETE FROM ' . _DB_PREFIX_ . 'layered_indexable_attribute_lang_value
-            WHERE `id_attribute` = ' . (int) $params['id_attribute']
+            WHERE id_attribute = ' . (int) $params['id_attribute']
         );
         $this->module->invalidateLayeredFilterBlockCache();
     }
@@ -157,9 +157,9 @@ class Attribute extends AbstractHook
         $values = [];
 
         if ($result = $this->database->executeS(
-            'SELECT `url_name`, `meta_title`, `id_lang`
+            'SELECT url_name, meta_title, id_lang
             FROM ' . _DB_PREFIX_ . 'layered_indexable_attribute_lang_value
-            WHERE `id_attribute` = ' . (int) $params['id_attribute']
+            WHERE id_attribute = ' . (int) $params['id_attribute']
         )) {
             foreach ($result as $data) {
                 $values[$data['id_lang']] = ['url_name' => $data['url_name'], 'meta_title' => $data['meta_title']];
@@ -190,7 +190,7 @@ class Attribute extends AbstractHook
         $attributeId = (int) $formData['id_attribute'];
         $this->database->execute(
             'DELETE FROM ' . _DB_PREFIX_ . 'layered_indexable_attribute_lang_value
-            WHERE `id_attribute` = ' . $attributeId
+            WHERE id_attribute = ' . $attributeId
         );
 
         $landIds = array_unique(array_merge(array_keys($formData['meta_title'] ?? []), array_keys($formData['url_name'] ?? [])));
@@ -203,7 +203,7 @@ class Attribute extends AbstractHook
 
             $this->database->execute(
                 'INSERT INTO ' . _DB_PREFIX_ . 'layered_indexable_attribute_lang_value
-                (`id_attribute`, `id_lang`, `url_name`, `meta_title`)
+                (id_attribute, id_lang, url_name, meta_title)
                 VALUES (
                 ' . $attributeId . ', ' . $langId . ',
                 \'' . pSQL(Tools::str2url($seoUrl)) . '\',

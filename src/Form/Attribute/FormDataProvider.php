@@ -61,9 +61,9 @@ class FormDataProvider
         if (!empty($params['id'])) {
             $attributeId = (int) $params['id'];
             $result = $this->database->executeS(
-                'SELECT `url_name`, `meta_title`, `id_lang` ' .
+                'SELECT url_name, meta_title, id_lang ' .
                 'FROM ' . _DB_PREFIX_ . 'layered_indexable_attribute_lang_value ' .
-                'WHERE `id_attribute` = ' . $attributeId
+                'WHERE id_attribute = ' . $attributeId
             );
 
             if (!empty($result) && is_array($result)) {

@@ -77,25 +77,25 @@ class DataAccessor
             // Initialize only the requested attribute group without discarding other cached groups for the language.
             $this->attributes[$idLang][$idAttributeGroup] = [];
             $tempAttributes = $this->database->executeS(
-                'SELECT DISTINCT a.`id_attribute`, ' .
-                'a.`color`, ' .
-                'al.`name`, ' .
-                'agl.`id_attribute_group`, ' .
-                'IF(lialv.`url_name` IS NULL OR lialv.`url_name` = "", NULL, lialv.`url_name`) AS url_name, ' .
-                'IF(lialv.`meta_title` IS NULL OR lialv.`meta_title` = "", NULL, lialv.`meta_title`) AS meta_title ' .
-                'FROM `' . _DB_PREFIX_ . 'attribute_group` ag ' .
-                'INNER JOIN `' . _DB_PREFIX_ . 'attribute_group_lang` agl ' .
-                'ON (ag.`id_attribute_group` = agl.`id_attribute_group` AND agl.`id_lang` = ' . (int) $idLang . ') ' .
-                'INNER JOIN `' . _DB_PREFIX_ . 'attribute` a ' .
-                'ON a.`id_attribute_group` = ag.`id_attribute_group` ' .
-                'INNER JOIN `' . _DB_PREFIX_ . 'attribute_lang` al ' .
-                'ON (a.`id_attribute` = al.`id_attribute` AND al.`id_lang` = ' . (int) $idLang . ')' .
+                'SELECT a.id_attribute, ' .
+                'a.color, ' .
+                'al.name, ' .
+                'agl.id_attribute_group, ' .
+                'NULLIF(lialv.url_name, \'\') AS url_name, ' .
+                'NULLIF(lialv.meta_title, \'\') AS meta_title ' .
+                'FROM ' . _DB_PREFIX_ . 'attribute_group ag ' .
+                'INNER JOIN ' . _DB_PREFIX_ . 'attribute_group_lang agl ' .
+                'ON (ag.id_attribute_group = agl.id_attribute_group AND agl.id_lang = ' . (int) $idLang . ') ' .
+                'INNER JOIN ' . _DB_PREFIX_ . 'attribute a ' .
+                'ON a.id_attribute_group = ag.id_attribute_group ' .
+                'INNER JOIN ' . _DB_PREFIX_ . 'attribute_lang al ' .
+                'ON (a.id_attribute = al.id_attribute AND al.id_lang = ' . (int) $idLang . ')' .
                 Shop::addSqlAssociation('attribute_group', 'ag') . ' ' .
                 Shop::addSqlAssociation('attribute', 'a') . ' ' .
-                'LEFT JOIN `' . _DB_PREFIX_ . 'layered_indexable_attribute_lang_value` lialv ' .
-                'ON (a.`id_attribute` = lialv.`id_attribute` AND lialv.`id_lang` = ' . (int) $idLang . ') ' .
+                'LEFT JOIN ' . _DB_PREFIX_ . 'layered_indexable_attribute_lang_value lialv ' .
+                'ON (a.id_attribute = lialv.id_attribute AND lialv.id_lang = ' . (int) $idLang . ') ' .
                 'WHERE ag.id_attribute_group = ' . (int) $idAttributeGroup . ' ' .
-                'ORDER BY agl.`name` ASC, a.`position` ASC'
+                'ORDER BY agl.name ASC, a.position ASC'
             );
 
             foreach ($tempAttributes as $attribute) {
@@ -125,18 +125,18 @@ class DataAccessor
                 'SELECT ag.id_attribute_group, ' .
                 'agl.public_name as attribute_group_name, ' .
                 'is_color_group, ' .
-                'IF(liaglv.`url_name` IS NULL OR liaglv.`url_name` = "", NULL, liaglv.`url_name`) AS url_name, ' .
-                'IF(liaglv.`meta_title` IS NULL OR liaglv.`meta_title` = "", NULL, liaglv.`meta_title`) AS meta_title, ' .
-                'IFNULL(liag.indexable, TRUE) AS indexable ' .
-                'FROM `' . _DB_PREFIX_ . 'attribute_group` ag ' .
+                'NULLIF(liaglv.url_name, \'\') AS url_name, ' .
+                'NULLIF(liaglv.meta_title, \'\') AS meta_title, ' .
+                'COALESCE(liag.indexable, 1) AS indexable ' .
+                'FROM ' . _DB_PREFIX_ . 'attribute_group ag ' .
                 Shop::addSqlAssociation('attribute_group', 'ag') . ' ' .
-                'LEFT JOIN `' . _DB_PREFIX_ . 'attribute_group_lang` agl ' .
-                'ON (ag.`id_attribute_group` = agl.`id_attribute_group` AND agl.`id_lang` = ' . (int) $idLang . ') ' .
-                'LEFT JOIN `' . _DB_PREFIX_ . 'layered_indexable_attribute_group` liag ' .
-                'ON (ag.`id_attribute_group` = liag.`id_attribute_group`) ' .
-                'LEFT JOIN `' . _DB_PREFIX_ . 'layered_indexable_attribute_group_lang_value` AS liaglv ' .
-                'ON (ag.`id_attribute_group` = liaglv.`id_attribute_group` AND liaglv.`id_lang` = ' . (int) $idLang . ') ' .
-                'GROUP BY ag.id_attribute_group ORDER BY ag.`position` ASC'
+                'LEFT JOIN ' . _DB_PREFIX_ . 'attribute_group_lang agl ' .
+                'ON (ag.id_attribute_group = agl.id_attribute_group AND agl.id_lang = ' . (int) $idLang . ') ' .
+                'LEFT JOIN ' . _DB_PREFIX_ . 'layered_indexable_attribute_group liag ' .
+                'ON (ag.id_attribute_group = liag.id_attribute_group) ' .
+                'LEFT JOIN ' . _DB_PREFIX_ . 'layered_indexable_attribute_group_lang_value AS liaglv ' .
+                'ON (ag.id_attribute_group = liaglv.id_attribute_group AND liaglv.id_lang = ' . (int) $idLang . ') ' .
+                'ORDER BY ag.position ASC'
             );
 
             foreach ($tempAttributesGroup as $attributeGroup) {
@@ -160,17 +160,17 @@ class DataAccessor
             $this->features[$idLang] = [];
             $tempFeatures = $this->database->executeS(
                 'SELECT DISTINCT f.id_feature, f.*, fl.*, ' .
-                'IF(liflv.`url_name` IS NULL OR liflv.`url_name` = "", NULL, liflv.`url_name`) AS url_name, ' .
-                'IF(liflv.`meta_title` IS NULL OR liflv.`meta_title` = "", NULL, liflv.`meta_title`) AS meta_title, ' .
+                'NULLIF(liflv.url_name, \'\') AS url_name, ' .
+                'NULLIF(liflv.meta_title, \'\') AS meta_title, ' .
                 'lif.indexable ' .
-                'FROM `' . _DB_PREFIX_ . 'feature` f ' .
+                'FROM ' . _DB_PREFIX_ . 'feature f ' .
                 '' . Shop::addSqlAssociation('feature', 'f') . ' ' .
-                'LEFT JOIN `' . _DB_PREFIX_ . 'feature_lang` fl ON (f.`id_feature` = fl.`id_feature` AND fl.`id_lang` = ' . (int) $idLang . ') ' .
-                'LEFT JOIN `' . _DB_PREFIX_ . 'layered_indexable_feature` lif ' .
-                'ON (f.`id_feature` = lif.`id_feature`) ' .
-                'LEFT JOIN `' . _DB_PREFIX_ . 'layered_indexable_feature_lang_value` liflv ' .
-                'ON (f.`id_feature` = liflv.`id_feature` AND liflv.`id_lang` = ' . (int) $idLang . ') ' .
-                'ORDER BY f.`position` ASC'
+                'LEFT JOIN ' . _DB_PREFIX_ . 'feature_lang fl ON (f.id_feature = fl.id_feature AND fl.id_lang = ' . (int) $idLang . ') ' .
+                'LEFT JOIN ' . _DB_PREFIX_ . 'layered_indexable_feature lif ' .
+                'ON (f.id_feature = lif.id_feature) ' .
+                'LEFT JOIN ' . _DB_PREFIX_ . 'layered_indexable_feature_lang_value liflv ' .
+                'ON (f.id_feature = liflv.id_feature AND liflv.id_lang = ' . (int) $idLang . ') ' .
+                'ORDER BY f.position ASC'
             );
 
             foreach ($tempFeatures as $feature) {
@@ -235,21 +235,21 @@ class DataAccessor
         if (self::isFeatureValuePositionSupported()
             && (bool) Configuration::get('PS_LAYERED_FILTER_FEATURE_VALUES_USE_POSITION')
         ) {
-            $order = 'ORDER BY v.`position` ASC';
+            $order = 'ORDER BY v.position ASC';
         } else {
-            $order = 'ORDER BY vl.`value` ASC';
+            $order = 'ORDER BY vl.value ASC';
         }
 
         $tempFeatureValues = $this->database->executeS(
             'SELECT v.*, vl.*, ' .
-            'IF(lifvlv.`url_name` IS NULL OR lifvlv.`url_name` = "", NULL, lifvlv.`url_name`) AS url_name, ' .
-            'IF(lifvlv.`meta_title` IS NULL OR lifvlv.`meta_title` = "", NULL, lifvlv.`meta_title`) AS meta_title ' .
-            'FROM `' . _DB_PREFIX_ . 'feature_value` v ' .
-            'LEFT JOIN `' . _DB_PREFIX_ . 'feature_value_lang` vl ' .
-            'ON (v.`id_feature_value` = vl.`id_feature_value` AND vl.`id_lang` = ' . (int) $idLang . ') ' .
-            'LEFT JOIN `' . _DB_PREFIX_ . 'layered_indexable_feature_value_lang_value` lifvlv ' .
-            'ON (v.`id_feature_value` = lifvlv.`id_feature_value` AND lifvlv.`id_lang` = ' . (int) $idLang . ') ' .
-            'WHERE v.`id_feature` IN (' . implode(',', $idsToLoad) . ') ' .
+            'NULLIF(lifvlv.url_name, \'\') AS url_name, ' .
+            'NULLIF(lifvlv.meta_title, \'\') AS meta_title ' .
+            'FROM ' . _DB_PREFIX_ . 'feature_value v ' .
+            'LEFT JOIN ' . _DB_PREFIX_ . 'feature_value_lang vl ' .
+            'ON (v.id_feature_value = vl.id_feature_value AND vl.id_lang = ' . (int) $idLang . ') ' .
+            'LEFT JOIN ' . _DB_PREFIX_ . 'layered_indexable_feature_value_lang_value lifvlv ' .
+            'ON (v.id_feature_value = lifvlv.id_feature_value AND lifvlv.id_lang = ' . (int) $idLang . ') ' .
+            'WHERE v.id_feature IN (' . implode(',', $idsToLoad) . ') ' .
             $order
         );
 

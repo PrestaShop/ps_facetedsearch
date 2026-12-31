@@ -113,7 +113,7 @@ class Feature extends AbstractHook
 
         $this->database->execute(
             'DELETE FROM ' . _DB_PREFIX_ . 'layered_indexable_feature
-            WHERE `id_feature` = ' . (int) $params['id_feature']
+            WHERE id_feature = ' . (int) $params['id_feature']
         );
         $this->module->invalidateLayeredFilterBlockCache();
     }
@@ -141,15 +141,15 @@ class Feature extends AbstractHook
 
         $values = [];
         $isIndexable = $this->database->getValue(
-            'SELECT `indexable` ' .
+            'SELECT indexable ' .
             'FROM ' . _DB_PREFIX_ . 'layered_indexable_feature ' .
-            'WHERE `id_feature` = ' . (int) $params['id_feature']
+            'WHERE id_feature = ' . (int) $params['id_feature']
         );
 
         $result = $this->database->executeS(
-            'SELECT `url_name`, `meta_title`, `id_lang` ' .
+            'SELECT url_name, meta_title, id_lang ' .
             'FROM ' . _DB_PREFIX_ . 'layered_indexable_feature_lang_value ' .
-            'WHERE `id_feature` = ' . (int) $params['id_feature']
+            'WHERE id_feature = ' . (int) $params['id_feature']
         );
         if ($result) {
             foreach ($result as $data) {
@@ -216,13 +216,13 @@ class Feature extends AbstractHook
 
         $this->database->execute(
             'INSERT INTO ' . _DB_PREFIX_ . 'layered_indexable_feature
-            (`id_feature`, `indexable`)
+            (id_feature, indexable)
             VALUES (' . (int) $featureId . ', ' . (int) $formData['layered_indexable'] . ')'
         );
 
         $defaultLangId = (int) Configuration::get('PS_LANG_DEFAULT');
         $query = 'INSERT INTO ' . _DB_PREFIX_ . 'layered_indexable_feature_lang_value ' .
-               '(`id_feature`, `id_lang`, `url_name`, `meta_title`) ' .
+               '(id_feature, id_lang, url_name, meta_title) ' .
                'VALUES (%d, %d, \'%s\', \'%s\')';
 
         foreach (Language::getLanguages(false) as $language) {
@@ -258,11 +258,11 @@ class Feature extends AbstractHook
     {
         $this->database->execute(
             'DELETE FROM ' . _DB_PREFIX_ . 'layered_indexable_feature
-            WHERE `id_feature` = ' . $featureId
+            WHERE id_feature = ' . $featureId
         );
         $this->database->execute(
             'DELETE FROM ' . _DB_PREFIX_ . 'layered_indexable_feature_lang_value
-            WHERE `id_feature` = ' . $featureId
+            WHERE id_feature = ' . $featureId
         );
     }
 }

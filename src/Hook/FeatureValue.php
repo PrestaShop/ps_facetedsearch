@@ -106,7 +106,7 @@ class FeatureValue extends AbstractHook
         //Removing all indexed language data for this attribute value id
         $this->database->execute(
             'DELETE FROM ' . _DB_PREFIX_ . 'layered_indexable_feature_value_lang_value
-            WHERE `id_feature_value` = ' . (int) $params['id_feature_value']
+            WHERE id_feature_value = ' . (int) $params['id_feature_value']
         );
 
         foreach (Language::getLanguages(false) as $language) {
@@ -118,7 +118,7 @@ class FeatureValue extends AbstractHook
 
             $this->database->execute(
                 'INSERT INTO ' . _DB_PREFIX_ . 'layered_indexable_feature_value_lang_value
-                (`id_feature_value`, `id_lang`, `url_name`, `meta_title`)
+                (id_feature_value, id_lang, url_name, meta_title)
                 VALUES (
                 ' . (int) $params['id_feature_value'] . ', ' . (int) $language['id_lang'] . ',
                 \'' . pSQL(Tools::str2url($seoUrl)) . '\',
@@ -142,7 +142,7 @@ class FeatureValue extends AbstractHook
 
         $this->database->execute(
             'DELETE FROM ' . _DB_PREFIX_ . 'layered_indexable_feature_value_lang_value
-            WHERE `id_feature_value` = ' . (int) $params['id_feature_value']
+            WHERE id_feature_value = ' . (int) $params['id_feature_value']
         );
         $this->module->invalidateLayeredFilterBlockCache();
     }
@@ -169,9 +169,9 @@ class FeatureValue extends AbstractHook
         $values = [];
 
         if ($result = $this->database->executeS(
-            'SELECT `url_name`, `meta_title`, `id_lang`
+            'SELECT url_name, meta_title, id_lang
             FROM ' . _DB_PREFIX_ . 'layered_indexable_feature_value_lang_value
-            WHERE `id_feature_value` = ' . (int) $params['id_feature_value']
+            WHERE id_feature_value = ' . (int) $params['id_feature_value']
         )) {
             foreach ($result as $data) {
                 $values[$data['id_lang']] = ['url_name' => $data['url_name'], 'meta_title' => $data['meta_title']];
@@ -192,11 +192,11 @@ class FeatureValue extends AbstractHook
         $featureValueId = (int) $featureValueId;
         $this->database->execute(
             'DELETE FROM ' . _DB_PREFIX_ . 'layered_indexable_feature_value_lang_value
-            WHERE `id_feature_value` = ' . $featureValueId
+            WHERE id_feature_value = ' . $featureValueId
         );
 
         $query = 'INSERT INTO ' . _DB_PREFIX_ . 'layered_indexable_feature_value_lang_value ' .
-            '(`id_feature_value`, `id_lang`, `url_name`, `meta_title`) ' .
+            '(id_feature_value, id_lang, url_name, meta_title) ' .
             'VALUES (%d, %d, \'%s\', \'%s\')';
 
         foreach (Language::getLanguages(false) as $language) {
